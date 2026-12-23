@@ -4,7 +4,7 @@
 
 Pixel-art rain, snow and starry nights for your terminal. Run one command and the whole screen turns into a night scene.
 
-![A command typed in the left pane fills the right pane with rain over a city, snow on rice paddies, then a starry sky over the sea and a factory](docs/demo.gif)
+![A command typed in the left pane fills the right pane with rain over a city, snow on a temple, then a starry sky over a railway station](docs/demo.gif)
 
 - On rainy nights, city lights reflect off the wet street. On snowy nights, snow slowly piles up on the roofs and the ground. Ease it off all the way and the sky clears to the moon and the Milky Way
 - Six scenes: a city, rice paddies below the mountains, the sea, a factory district, a temple, and a railway station. The factory flare burns only under a starry sky, and a Shinkansen crosses the viaduct behind the station now and then. The station's commuter trains wear the colors of real lines around Tokyo or Osaka, picked at random
@@ -36,7 +36,7 @@ hitoiki -bg sea -stars  # starry sky over the sea
 
 Once it is running, you can change both the weather and the scene from the keyboard.
 
-![Using only the keyboard, the scene goes from rain and lightning over a city to snow, a blizzard on the paddies, a storm at sea, a starry sky and a factory](docs/keys.gif)
+![Using only the keyboard, the scene goes from rain and lightning over a city to snow, a blizzard on the paddies, a storm at sea, then a starry sky over the sea, a factory, a temple and a railway station](docs/keys.gif)
 
 | Key | Action |
 |---|---|
