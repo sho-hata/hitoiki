@@ -16,47 +16,19 @@ import (
 	"golang.org/x/term"
 )
 
-const usage = `hitoiki - ターミナルにドット絵の雨・雪・星空を映す
-
-使い方:
-  hitoiki [オプション]
-
-オプション:
-  -bg PLACE     背景。city（街）/ paddy（山と田んぼ）/ sea（海）/ factory（工場地帯）（既定 city）
-  -snow         雨の代わりに雪を降らせる
-  -thunder      雷を落とす（-snow と一緒に使うと雪の雷になる）
-  -level 0..5   降り方の強さ。0 は雨も雪もやんだ星空（既定 3。雨の 5 では -thunder なしでも時々雷が落ちる）
-  -stars        星空にする（-level 0 と同じ。-level より優先）
-  -wind -3..3   風。マイナスは左、プラスは右へ流れる（既定 1）
-  -fps 1..60    1 秒あたりのコマ数（既定 24）
-  -seed N       景色を決める数。同じ数なら同じ景色になる（既定は毎回ランダム）
-  -color MODE   auto / truecolor / 256（既定 auto）
-
-操作:
-  b             背景を街 → 山と田んぼ → 海 → 工場地帯の順に切り替える
-  s             雨と雪を切り替える
-  t             雷を付ける / 消す
-  enter         その場で雷を落とす。星空では星を流す
-  ↑ ↓ (k j)     強く / 弱く。いちばん弱くすると、やんで星空になる
-  ← → (h l)     風を左へ / 右へ
-  space         一時停止
-  q esc Ctrl-C  終了
-
-星空では、効かないキー（s / t / 風）は案内から消える。
-`
-
 type options struct {
 	weather
 	place     placeKind
 	fps       int
 	seed      uint64
 	trueColor bool
+	text      *messages
 }
 
 func main() {
 	opts, err := parseOptions(os.Args[1:], os.Getenv)
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Print(usage)
+		fmt.Print(opts.text.usage)
 		return
 	}
 	if err == nil {
@@ -70,7 +42,7 @@ func main() {
 
 func parseOptions(args []string, getenv func(string) string) (options, error) {
 	var opts options
-	var color, place string
+	var color, place, lang string
 	var snow, stars bool
 	flags := flag.NewFlagSet("hitoiki", flag.ContinueOnError)
 	flags.SetOutput(new(strings.Builder)) // 使い方とエラーは main で出す
@@ -83,22 +55,29 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	flags.IntVar(&opts.fps, "fps", 24, "")
 	flags.Uint64Var(&opts.seed, "seed", rand.Uint64(), "")
 	flags.StringVar(&color, "color", "auto", "")
-	if err := flags.Parse(args); err != nil {
+	flags.StringVar(&lang, "lang", "auto", "")
+	err := flags.Parse(args)
+	// 使い方とエラーも同じ言語で出せるよう、先に決めておく
+	text, known := languageOf(lang, getenv)
+	opts.text = text
+	if err != nil {
 		return opts, err
 	}
 	switch {
+	case !known:
+		return opts, fmt.Errorf(text.badLang, lang)
 	case flags.NArg() > 0:
-		return opts, fmt.Errorf("余分な引数です: %s", flags.Arg(0))
+		return opts, fmt.Errorf(text.extraArg, flags.Arg(0))
 	case opts.level < minLevel || opts.level > maxLevel:
-		return opts, fmt.Errorf("-level は %d から %d までです: %d", minLevel, maxLevel, opts.level)
+		return opts, fmt.Errorf(text.badLevel, minLevel, maxLevel, opts.level)
 	case abs(opts.wind) > maxWind:
-		return opts, fmt.Errorf("-wind は -%d から %d までです: %d", maxWind, maxWind, opts.wind)
+		return opts, fmt.Errorf(text.badWind, maxWind, maxWind, opts.wind)
 	case opts.fps < 1 || opts.fps > 60:
-		return opts, fmt.Errorf("-fps は 1 から 60 までです: %d", opts.fps)
+		return opts, fmt.Errorf(text.badFPS, opts.fps)
 	}
 	index := slices.Index([]string{"city", "paddy", "sea", "factory"}, place)
 	if index < 0 {
-		return opts, fmt.Errorf("-bg は city / paddy / sea / factory のどれかです: %s", place)
+		return opts, fmt.Errorf(text.badPlace, place)
 	}
 	opts.place = placeKind(index)
 	if snow {
@@ -115,7 +94,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 		opts.trueColor = true
 	case "256":
 	default:
-		return opts, fmt.Errorf("-color は auto / truecolor / 256 のどれかです: %s", color)
+		return opts, fmt.Errorf(text.badColor, color)
 	}
 	return opts, nil
 }
@@ -123,7 +102,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 func run(opts options) error {
 	stdin, stdout := int(os.Stdin.Fd()), int(os.Stdout.Fd())
 	if !term.IsTerminal(stdin) || !term.IsTerminal(stdout) {
-		return errors.New("ターミナルで直接実行してください（パイプやリダイレクトには対応していません）")
+		return errors.New(opts.text.notTerminal)
 	}
 	saved, err := term.MakeRaw(stdin)
 	if err != nil {
@@ -193,7 +172,7 @@ func run(opts options) error {
 			if !paused {
 				view.update(elapsed.Seconds())
 			}
-			if err := screen.draw(view.draw(), hudText(opts.place, opts.weather, paused, cols)); err != nil {
+			if err := screen.draw(view.draw(), opts.text.hudText(opts.place, opts.weather, paused, cols)); err != nil {
 				return err
 			}
 		}
@@ -223,53 +202,4 @@ func (w weather) press(k key) weather {
 		w.wind = min(maxWind, w.wind+1)
 	}
 	return w
-}
-
-// hudText は最下行に出す、今の天気とキーの案内。cols に収まらなければ短くする。
-func hudText(place placeKind, now weather, paused bool, cols int) string {
-	names := map[weatherKind][maxLevel + 1]string{
-		kindRain: {"星空", "小雨", "雨", "本降り", "大雨", "嵐"},
-		kindSnow: {"星空", "小雪", "雪", "本降り", "大雪", "吹雪"},
-	}
-	nextKind := map[weatherKind]string{kindRain: "雪", kindSnow: "雨"}[now.kind]
-	nextPlace := [placeCount]string{"田んぼ", "海", "工場", "街"}[place]
-	wind := "なし"
-	if now.wind < 0 {
-		wind = strings.Repeat("<", -now.wind)
-	} else if now.wind > 0 {
-		wind = strings.Repeat(">", now.wind)
-	}
-	thunder := "雷"
-	if now.thunder {
-		thunder = "雷 ON"
-	}
-	pause := "停止"
-	if paused {
-		pause = "再開"
-	}
-
-	status := fmt.Sprintf("%s %d/%d", names[now.kind][now.level], now.level, maxLevel)
-	hints := [][2]string{{"↑↓", status}}
-	if now.starry() {
-		hints = append(hints, [][2]string{{"b", nextPlace}, {"enter", "流れ星"}}...)
-	} else {
-		status += "  風 " + wind
-		hints = append(hints, [][2]string{
-			{"←→", "風 " + wind}, {"s", nextKind}, {"t", thunder}, {"b", nextPlace}, {"enter", "落雷"},
-		}...)
-	}
-	hints = append(hints, [2]string{"space", pause}, [2]string{"q", "終了"})
-	list := func(gap string) string {
-		var parts []string
-		for _, hint := range hints {
-			parts = append(parts, hint[0]+gap+hint[1])
-		}
-		return strings.Join(parts, "  ")
-	}
-	for _, text := range []string{list(" "), list(""), status} {
-		if hudColumn+textWidth(text) <= cols {
-			return text
-		}
-	}
-	return ""
 }

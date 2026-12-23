@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,26 +117,96 @@ func TestHUDText(t *testing.T) {
 			for _, on := range []bool{false, true} {
 				now := weather{kind: kindSnow, level: level, wind: wind, thunder: on}
 				for place := range placeCount {
-					if text := hudText(place, now, on, 80); !strings.Contains(text, "終了") {
-						t.Errorf("%+v: 80 桁にキーの案内が収まらない: %q", now, text)
-					}
-					for cols := range 100 {
-						if text := hudText(place, now, on, cols); text != "" && hudColumn+textWidth(text) > cols {
-							t.Errorf("%d 桁からはみ出す: %q", cols, text)
+					for _, m := range []*messages{&english, &japanese} {
+						for _, now := range []weather{now, {level: level, wind: wind, thunder: on}} {
+							if text := m.hudText(place, now, on, 80); !strings.Contains(text, m.quit) {
+								t.Errorf("%+v: 80 桁にキーの案内が収まらない: %q", now, text)
+							}
+							for cols := range 120 {
+								if text := m.hudText(place, now, on, cols); text != "" && hudColumn+textWidth(text) > cols {
+									t.Errorf("%d 桁からはみ出す: %q", cols, text)
+								}
+							}
 						}
 					}
 				}
 			}
 		}
 	}
-	if text := hudText(placeSea, weather{wind: 3, thunder: true}, false, 80); text != "↑↓ 星空 0/5  b 工場  enter 流れ星  space 停止  q 終了" {
+	if text := japanese.hudText(placeSea, weather{wind: 3, thunder: true}, false, 80); text != "↑↓ 星空 0/5  b 工場  enter 流れ星  space 停止  q 終了" {
 		t.Errorf("星空の表示が %q", text)
 	}
-	if text := hudText(placeCity, weather{kind: kindSnow, level: 3, wind: 3, thunder: true}, false, 80); text != "↑↓本降り 3/5  ←→風 >>>  s雨  t雷 ON  b田んぼ  enter落雷  space停止  q終了" {
+	if text := japanese.hudText(placeCity, weather{kind: kindSnow, level: 3, wind: 3, thunder: true}, false, 80); text != "↑↓本降り 3/5  ←→風 >>>  s雨  t雷 ON  b田んぼ  enter落雷  space停止  q終了" {
 		t.Errorf("80 桁の表示が %q", text)
 	}
-	if text := hudText(placeCity, weather{level: 3, wind: 1}, false, 30); text != "本降り 3/5  風 >" {
+	if text := japanese.hudText(placeCity, weather{level: 3, wind: 1}, false, 30); text != "本降り 3/5  風 >" {
 		t.Errorf("狭い画面の表示が %q", text)
+	}
+}
+
+func TestEnglishHUDText(t *testing.T) {
+	blizzard := weather{kind: kindSnow, level: 4, wind: 3, thunder: true}
+	for _, c := range []struct {
+		now    weather
+		paused bool
+		cols   int
+		want   string
+	}{
+		{blizzard, false, 120, "↑↓ heavy snow 4/5  ←→ wind >>>  s rain  t thunder ON  b paddy  enter bolt  space pause  q quit"},
+		{blizzard, false, 80, "↑↓ heavy snow 4/5  ←→ >>>  s rain  t thunder ON  b paddy  enter bolt  q quit"},
+		{blizzard, true, 80, "↑↓ heavy snow 4/5  ←→ >>>  s rain  t thunder ON  b paddy  space play  q quit"},
+		{blizzard, false, 40, "heavy snow 4/5  wind >>>"},
+		{weather{level: 3}, false, 80, "↑↓ rain 3/5  ←→ -  s snow  t thunder  b paddy  enter bolt  q quit"},
+		{weather{level: 3}, false, 40, "rain 3/5  no wind"},
+		{weather{wind: 3}, false, 80, "↑↓ starry 0/5  b paddy  enter shooting star  space pause  q quit"},
+	} {
+		if got := english.hudText(placeCity, c.now, c.paused, c.cols); got != c.want {
+			t.Errorf("%d 桁の表示が %q、期待は %q", c.cols, got, c.want)
+		}
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	for _, c := range []struct {
+		args, all, messages, lang string
+		want                      *messages
+	}{
+		{"", "", "", "", &english},
+		{"", "", "", "ja_JP.UTF-8", &japanese},
+		{"", "", "", "en_US.UTF-8", &english},
+		{"", "", "en_US.UTF-8", "ja_JP.UTF-8", &english},
+		{"", "ja_JP.UTF-8", "en_US.UTF-8", "C", &japanese},
+		{"-lang en", "", "", "ja_JP.UTF-8", &english},
+		{"-lang ja", "", "", "en_US.UTF-8", &japanese},
+		{"-lang en -h", "", "", "ja_JP.UTF-8", &english},
+		{"-lang en -x", "", "", "ja_JP.UTF-8", &english},
+		{"-lang fr", "", "", "ja_JP.UTF-8", &japanese},
+	} {
+		env := map[string]string{"LC_ALL": c.all, "LC_MESSAGES": c.messages, "LANG": c.lang}
+		opts, err := parseOptions(strings.Fields(c.args), func(name string) string { return env[name] })
+		if opts.text != c.want {
+			t.Errorf("%+v: 言語が違う", c)
+		}
+		if bad := c.args == "-lang fr" || strings.HasSuffix(c.args, "-x") || strings.HasSuffix(c.args, "-h"); (err != nil) != bad {
+			t.Errorf("%+v: err = %v", c, err)
+		}
+	}
+}
+
+// 片方の言語にだけオプションや文言を足し忘れないようにする。
+func TestMessagesAreComplete(t *testing.T) {
+	for name, m := range map[string]*messages{"english": &english, "japanese": &japanese} {
+		for _, flag := range []string{"-bg", "-snow", "-thunder", "-level", "-stars", "-wind", "-fps", "-seed", "-color", "-lang"} {
+			if !strings.Contains(m.usage, "\n  "+flag+" ") {
+				t.Errorf("%s の使い方に %s がない", name, flag)
+			}
+		}
+		v := reflect.ValueOf(*m)
+		for i := range v.NumField() {
+			if field := v.Type().Field(i).Name; field != "tight" && v.Field(i).IsZero() {
+				t.Errorf("%s の %s が空", name, field)
+			}
+		}
 	}
 }
 
