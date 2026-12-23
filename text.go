@@ -134,7 +134,8 @@ Usage:
   hitoiki [options]
 
 Options:
-  -bg PLACE     scene: city / paddy / sea / factory (default city)
+  -bg PLACE     scene: city / paddy / sea / factory / temple / station
+                (default city)
   -snow         snow instead of rain
   -thunder      add lightning (with -snow, you get thundersnow)
   -level 0..5   how hard it falls; 0 clears the sky to stars
@@ -148,7 +149,7 @@ Options:
   -lang MODE    language: auto / en / ja (default auto, from your locale)
 
 Keys:
-  b             next scene: city → paddy → sea → factory
+  b             next scene: city → paddy → sea → factory → temple → station
   s             switch between rain and snow
   t             turn lightning on / off
   enter         strike a lightning bolt, or send a shooting star when starry
@@ -164,7 +165,7 @@ Under a starry sky, s / t / wind do nothing and disappear from the hints.
 		kindSnow: {"starry", "flurries", "light snow", "snow", "heavy snow", "blizzard"},
 	},
 	kinds:        map[weatherKind]string{kindRain: "rain", kindSnow: "snow"},
-	places:       [placeCount]string{"city", "paddy", "sea", "factory"},
+	places:       [placeCount]string{"city", "paddy", "sea", "factory", "temple", "station"},
 	thunder:      "thunder",
 	bolt:         "bolt",
 	shootingStar: "shooting star",
@@ -179,7 +180,7 @@ Under a starry sky, s / t / wind do nothing and disappear from the hints.
 	badLevel:    "-level must be from %d to %d: %d",
 	badWind:     "-wind must be from -%d to %d: %d",
 	badFPS:      "-fps must be from 1 to 60: %d",
-	badPlace:    "-bg must be city, paddy, sea or factory: %s",
+	badPlace:    "-bg must be city, paddy, sea, factory, temple or station: %s",
 	badColor:    "-color must be auto, truecolor or 256: %s",
 	badLang:     "-lang must be auto, en or ja: %s",
 }
@@ -191,7 +192,8 @@ var japanese = messages{
   hitoiki [オプション]
 
 オプション:
-  -bg PLACE     背景。city（街）/ paddy（山と田んぼ）/ sea（海）/ factory（工場地帯）（既定 city）
+  -bg PLACE     背景。city（街）/ paddy（山と田んぼ）/ sea（海）/ factory（工場地帯）/
+                temple（寺）/ station（駅）（既定 city）
   -snow         雨の代わりに雪を降らせる
   -thunder      雷を落とす（-snow と一緒に使うと雪の雷になる）
   -level 0..5   降り方の強さ。0 は雨も雪もやんだ星空（既定 3。雨の 5 では -thunder なしでも時々雷が落ちる）
@@ -203,7 +205,7 @@ var japanese = messages{
   -lang MODE    表示の言語。auto / en / ja（既定 auto。OS の言語設定に合わせる）
 
 操作:
-  b             背景を街 → 山と田んぼ → 海 → 工場地帯の順に切り替える
+  b             背景を街 → 山と田んぼ → 海 → 工場地帯 → 寺 → 駅の順に切り替える
   s             雨と雪を切り替える
   t             雷を付ける / 消す
   enter         その場で雷を落とす。星空では星を流す
@@ -219,7 +221,7 @@ var japanese = messages{
 		kindSnow: {"星空", "小雪", "雪", "本降り", "大雪", "吹雪"},
 	},
 	kinds:        map[weatherKind]string{kindRain: "雨", kindSnow: "雪"},
-	places:       [placeCount]string{"街", "田んぼ", "海", "工場"},
+	places:       [placeCount]string{"街", "田んぼ", "海", "工場", "寺", "駅"},
 	thunder:      "雷",
 	bolt:         "落雷",
 	shootingStar: "流れ星",
@@ -235,7 +237,7 @@ var japanese = messages{
 	badLevel:    "-level は %d から %d までです: %d",
 	badWind:     "-wind は -%d から %d までです: %d",
 	badFPS:      "-fps は 1 から 60 までです: %d",
-	badPlace:    "-bg は city / paddy / sea / factory のどれかです: %s",
+	badPlace:    "-bg は city / paddy / sea / factory / temple / station のどれかです: %s",
 	badColor:    "-color は auto / truecolor / 256 のどれかです: %s",
 	badLang:     "-lang は auto / en / ja のどれかです: %s",
 }

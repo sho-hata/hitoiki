@@ -108,7 +108,7 @@ func TestLightningStaysDim(t *testing.T) {
 	}
 	for _, now := range []weather{{level: 1}, {level: 3, thunder: true}, {level: 3, kind: kindSnow}, {level: 5, kind: kindSnow, thunder: true}} {
 		var s *scene
-		for i := range 40 {
+		for i := range 10 * int(placeCount) {
 			if i%10 == 0 {
 				s = newScene(120, 70, placeKind(i/10), now, 1)
 			}
@@ -153,7 +153,7 @@ func TestBoltStaysOnScreen(t *testing.T) {
 }
 
 func TestSprites(t *testing.T) {
-	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat} {
+	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat, "lanternSmall": lanternSmall, "lanternLarge": lanternLarge} {
 		for y, line := range s {
 			if len(line) != len(s[0]) {
 				t.Errorf("%s の %d 行目の幅が %d", name, y, len(line))
@@ -273,10 +273,12 @@ func TestGroundMovesOnlyInRainOrSea(t *testing.T) {
 		{placeCity, rain, true}, {placeCity, snow, false}, {placeCity, stars, false},
 		{placePaddy, rain, true}, {placePaddy, snow, false}, {placePaddy, stars, false},
 		{placeSea, rain, true}, {placeSea, snow, true}, {placeSea, stars, true}, // 海にはいつも波がある
+		{placeTemple, rain, true}, {placeTemple, snow, false}, {placeTemple, stars, false},
+		{placeStation, rain, true}, {placeStation, snow, false}, {placeStation, stars, false},
 	} {
 		s := newScene(120, 70, c.place, rain, 1)
 		// 映り込みの揺れだけを見たいので、ほかに動くものを止める
-		s.windows, s.beacons, s.stars = nil, nil, nil
+		s.windows, s.beacons, s.stars, s.viaduct = nil, nil, nil, 0
 		s.setWeather(c.now)
 		ground := func() []rgb {
 			s.drops, s.splashes, s.meteors, s.cover, s.bolt = nil, nil, nil, 0, lightning{}
@@ -315,5 +317,93 @@ func TestFlaresBurnOnlyUnderStars(t *testing.T) {
 		if burns := !slices.Equal(before, s.out.px); burns != c.burns {
 			t.Errorf("天気 %+v: 炎が出ているか = %v、期待は %v", c.now, burns, c.burns)
 		}
+	}
+}
+
+func TestRailsStayClearOfSnow(t *testing.T) {
+	s := newScene(120, 70, placeStation, snow, 1)
+	s.cover = 1
+	rails := 0
+	for y := s.ground; y < s.h; y++ {
+		for x := range s.w {
+			swept := s.swept[y*s.w+x]
+			if swept {
+				rails++
+			}
+			if _, white := s.snowOnGround(x, y); white == swept {
+				t.Fatalf("(%d, %d): レールか = %v なのに、雪が積もったか = %v", x, y, swept, white)
+			}
+		}
+	}
+	if rails == 0 {
+		t.Error("レールがない")
+	}
+}
+
+// 高架の列車は、左右どちらからも端から端まで通り過ぎて、しばらく来ない時間がある。
+func TestTrainPassesBothWays(t *testing.T) {
+	s := newScene(120, 70, placeStation, stars, 1)
+	bare := slices.Clone(s.out.px)
+	var last float64
+	left, right, empty := false, false, false
+	for range 24 * 90 {
+		s.time += testStep
+		copy(s.out.px, bare)
+		s.drawPassingTrain()
+		sum, n := 0, 0
+		for i, c := range s.out.px {
+			if c != bare[i] {
+				sum += i % s.w
+				n++
+			}
+		}
+		if n == 0 {
+			empty, last = true, 0
+			continue
+		}
+		center := float64(sum) / float64(n)
+		if last != 0 {
+			left = left || center < last-0.2
+			right = right || center > last+0.2
+		}
+		last = center
+	}
+	if !left || !right || !empty {
+		t.Errorf("左へ = %v、右へ = %v、いない時間 = %v", left, right, empty)
+	}
+}
+
+// 首都圏と関西の電車は、同じ駅には並ばない。
+func TestStationKeepsToOneRegion(t *testing.T) {
+	colors := func(region int) (all []rgb) {
+		for _, l := range liveries[region] {
+			all = append(all, l.trim, l.upper, l.band, l.line, l.lower)
+		}
+		return all
+	}
+	seen := map[int]int{}
+	for seed := range uint64(200) {
+		land := newScenery(placeStation, 200, 110, rand.New(rand.NewPCG(seed, 0)))
+		found := map[int]bool{}
+		for region := range liveries {
+			for _, c := range colors(region) {
+				if slices.Contains(colors(1-region), c) {
+					continue // 両方の地域で使う色
+				}
+				// 側面は、前面より少し暗く塗ってある
+				found[region] = found[region] || slices.Contains(land.near.px, c) || slices.Contains(land.near.px, c.scale(0.88))
+			}
+		}
+		if found[0] == found[1] {
+			t.Errorf("seed %d: 首都圏 = %v、関西 = %v", seed, found[0], found[1])
+		}
+		for region, ok := range found {
+			if ok {
+				seen[region]++
+			}
+		}
+	}
+	if seen[0] == 0 || seen[1] == 0 {
+		t.Errorf("片方の地域しか出てこない: %v", seen)
 	}
 }

@@ -84,15 +84,19 @@ func (t *scenery) raiseMountains(rng *rand.Rand, height, scale float64, c rgb) {
 
 func (t *scenery) plantCedars(rng *rand.Rand, x, count int) {
 	for range count {
-		height := 8 + rng.IntN(max(1, min(9, t.ground/5+1)))
-		for i := range height {
-			half := i * 3 / height
-			if i%3 == 2 {
-				half++ // 枝の段々
-			}
-			t.fill(x+3-half, t.ground-height+i, half*2+1, 1, mix(cedar, skyBands[5], 0.12*float64(i%3/2)))
-		}
+		t.plantCedar(x+3, 8+rng.IntN(max(1, min(9, t.ground/5+1))), 3)
 		x += 4 + rng.IntN(2)
+	}
+}
+
+// plantCedar は x を幹の中心に、裾が左右に spread ピクセルほど広がる杉を植える。
+func (t *scenery) plantCedar(x, height, spread int) {
+	for i := range height {
+		half := i * spread / height
+		if i%3 == 2 {
+			half++ // 枝の段々
+		}
+		t.fill(x-half, t.ground-height+i, half*2+1, 1, mix(cedar, skyBands[5], 0.12*float64(i%3/2)))
 	}
 }
 

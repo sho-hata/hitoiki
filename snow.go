@@ -51,6 +51,9 @@ func (t *scenery) findDrifts() {
 		return x < t.w && t.solid[y*t.w+x] && !t.solid[(y-1)*t.w+x]
 	}
 	for y := 1; y < t.ground; y++ {
+		if t.viaduct > 0 && y == t.viaduct {
+			continue // 列車が通るので、高くは積もらない
+		}
 		for x := 0; x < t.w; x++ {
 			start := x
 			for facesUp(x, y) {
@@ -92,6 +95,11 @@ func approach(v, target, step float64) float64 {
 }
 
 func (s *scene) drawSnowOnNear() {
+	for i, amount := range s.topSnow {
+		if amount > 0 {
+			s.out.px[i] = mix(s.out.px[i], snowTop, s.cover*amount)
+		}
+	}
 	for _, d := range s.drifts {
 		height := int(s.cover*float64(d.max) + 0.3 + 0.4*snowNoise(d.x*3, d.y))
 		for i := 1; i <= height; i++ {
@@ -116,7 +124,7 @@ func (s *scene) drawFarSnow() {
 
 // snowOnGround は (x, y) の地面に積もった雪の色を返す。まだ積もっていなければ false。
 func (s *scene) snowOnGround(x, y int) (rgb, bool) {
-	if s.openWater {
+	if s.openWater || s.swept[y*s.w+x] {
 		return rgb{}, false
 	}
 	noise := snowNoise(x, y)

@@ -265,6 +265,15 @@ func wrap(v, size float64) float64 {
 	return v
 }
 
+// nightTone は、できあがった絵をどれだけ暗くするかの対応表。
+var nightTone = func() (tone [256]uint8) {
+	const exposure = 0.88
+	for v := range tone {
+		tone[v] = uint8(math.Round(float64(v) * exposure))
+	}
+	return tone
+}()
+
 // draw は奥から順に重ねて 1 フレームを作る。
 func (s *scene) draw() *canvas {
 	copy(s.out.px, s.sky.px)
@@ -286,6 +295,7 @@ func (s *scene) draw() *canvas {
 	}
 	s.drawSmoke()
 	s.drawNear()
+	s.drawPassingTrain()
 	s.drawBeam()
 	s.drawFlames()
 	s.drawGround()
@@ -296,6 +306,9 @@ func (s *scene) draw() *canvas {
 		if d.depth >= 0 {
 			s.drawDrop(d)
 		}
+	}
+	for i, c := range s.out.px {
+		s.out.px[i] = rgb{nightTone[c.r], nightTone[c.g], nightTone[c.b]}
 	}
 	return s.out
 }
@@ -351,8 +364,7 @@ func (s *scene) drawGround() {
 		sway := int(math.Round(math.Sin(float64(y)*1.9+ripple*3.1) * (0.6 + float64(down)*0.09)))
 		for x := range s.w {
 			i := y*s.w + x
-			if s.solid[i] { // 街灯の土台など、地面に乗っているもの
-				s.out.px[i] = s.near.px[i]
+			if s.solid[i] { // 街灯の土台など、地面に乗っているもの。drawNear で描いてある
 				continue
 			}
 			if c, ok := s.snowOnGround(x, y); ok {

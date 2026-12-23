@@ -75,7 +75,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	case opts.fps < 1 || opts.fps > 60:
 		return opts, fmt.Errorf(text.badFPS, opts.fps)
 	}
-	index := slices.Index([]string{"city", "paddy", "sea", "factory"}, place)
+	index := slices.Index([]string{"city", "paddy", "sea", "factory", "temple", "station"}, place)
 	if index < 0 {
 		return opts, fmt.Errorf(text.badPlace, place)
 	}

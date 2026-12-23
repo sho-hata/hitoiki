@@ -7,7 +7,7 @@ Pixel-art rain, snow and starry nights for your terminal. Run one command and th
 ![A command typed in the left pane fills the right pane with rain over a city, snow on rice paddies, then a starry sky over the sea and a factory](docs/demo.gif)
 
 - On rainy nights, city lights reflect off the wet street. On snowy nights, snow slowly piles up on the roofs and the ground. Ease it off all the way and the sky clears to the moon and the Milky Way
-- Four scenes: a city, rice paddies below the mountains, the sea, and a factory district. The factory flare burns only under a starry sky
+- Six scenes: a city, rice paddies below the mountains, the sea, a factory district, a temple, and a railway station. The factory flare burns only under a starry sky, and a Shinkansen crosses the viaduct behind the station now and then. The station's commuter trains wear the colors of real lines around Tokyo or Osaka, picked at random
 - Press `enter` for a bolt of lightning, or a shooting star when the sky is clear
 - Press `q` to quit and get your screen back as it was
 
@@ -40,7 +40,7 @@ Once it is running, you can change both the weather and the scene from the keybo
 
 | Key | Action |
 |---|---|
-| `b` | Next scene: city → paddy → sea → factory |
+| `b` | Next scene: city → paddy → sea → factory → temple → station |
 | `s` | Switch between rain and snow (rain melts the snow on the ground) |
 | `t` | Turn lightning on / off |
 | `enter` | Strike a bolt of lightning. Under a starry sky, send a shooting star |
@@ -55,7 +55,7 @@ The current weather and the available keys are always shown faintly on the botto
 
 | Option | Default | Description |
 |---|---|---|
-| `-bg PLACE` | `city` | Scene: `city` / `paddy` (mountains and rice paddies) / `sea` / `factory` |
+| `-bg PLACE` | `city` | Scene: `city` / `paddy` (mountains and rice paddies) / `sea` / `factory` / `temple` / `station` |
 | `-snow` | off | Snow instead of rain |
 | `-thunder` | off | Add lightning. Works with `-snow` |
 | `-level 0..5` | 3 | How hard it falls. 0 is a starry sky. With `-thunder`, higher levels also bring more lightning |

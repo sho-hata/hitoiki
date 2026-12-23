@@ -41,11 +41,15 @@ const (
 	placePaddy
 	placeSea
 	placeFactory
+	placeTemple
+	placeStation
 	placeCount
 )
 
 // groundShare は、画面の下からどれだけを地面や水面にするか。
-var groundShare = [placeCount]float64{placeCity: 0.25, placePaddy: 0.36, placeSea: 0.38, placeFactory: 0.25}
+var groundShare = [placeCount]float64{
+	placeCity: 0.25, placePaddy: 0.36, placeSea: 0.38, placeFactory: 0.25, placeTemple: 0.3, placeStation: 0.55,
+}
 
 // scenery は背景。画面サイズか場所が変わったときに組み立て直す。
 type scenery struct {
@@ -65,9 +69,11 @@ type scenery struct {
 	puddle    []bool    // 水面。雨の波紋が広がり、雪が積もりにくい
 	mirror    float64   // 地面を 1 行下がるごとに、映す景色を何行上へずらすか
 	openWater bool      // 地面が海。いつも波があり、雪は積もらない
+	swept     []bool    // 雪が積もらない所。列車の通るレール
 
 	drifts  []drift // 手前で雪が積もる場所
 	farSnow []farSnow
+	topSnow []float64 // near のうち、上から見えている屋根などに積もる雪の濃さ
 
 	skyline      []int // 列ごとの、遠景の一番上の行
 	stars        []star
@@ -79,6 +85,7 @@ type scenery struct {
 	boats      [][2]int
 	lighthouse *[2]int // 灯台の灯
 	poleAt     int     // 左端の電柱の位置
+	viaduct    int     // 列車の走る高架の、線路の行。0 ならない
 }
 
 func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
@@ -92,6 +99,8 @@ func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
 		floor:   newCanvas(w, h),
 		gloss:   make([]float64, w*h),
 		puddle:  make([]bool, w*h),
+		swept:   make([]bool, w*h),
+		topSnow: make([]float64, w*h),
 		mirror:  1.7,
 		skyline: make([]int, w),
 	}
@@ -108,6 +117,10 @@ func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
 		t.buildSea(rng)
 	case placeFactory:
 		t.buildFactory(rng)
+	case placeTemple:
+		t.buildTemple(rng)
+	case placeStation:
+		t.buildStation(rng)
 	}
 	t.findDrifts()
 	t.placeStars(rng)
@@ -140,6 +153,15 @@ func (t *scenery) paint(x, y int, c rgb) {
 	if t.near.inside(x, y) {
 		t.near.set(x, y, c)
 		t.solid[y*t.w+x] = true
+		t.topSnow[y*t.w+x] = 0
+	}
+}
+
+// paintTop は、雪の積もる面を塗る。amount は積もりきったときの雪の濃さ。
+func (t *scenery) paintTop(x, y int, c rgb, amount float64) {
+	if t.near.inside(x, y) {
+		t.paint(x, y, c)
+		t.topSnow[y*t.w+x] = amount
 	}
 }
 

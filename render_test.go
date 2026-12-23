@@ -284,7 +284,7 @@ func TestParseOptions(t *testing.T) {
 			t.Errorf("%s: %+v, err = %v", args, opts.weather, err)
 		}
 	}
-	for name, place := range map[string]placeKind{"city": placeCity, "paddy": placePaddy, "sea": placeSea, "factory": placeFactory} {
+	for name, place := range map[string]placeKind{"city": placeCity, "paddy": placePaddy, "sea": placeSea, "factory": placeFactory, "temple": placeTemple, "station": placeStation} {
 		if opts, err := parseOptions([]string{"-bg", name}, env("")); err != nil || opts.place != place {
 			t.Errorf("-bg %s: place = %v, err = %v", name, opts.place, err)
 		}
