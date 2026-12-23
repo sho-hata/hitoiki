@@ -1,0 +1,11 @@
+version: 2
+updates:
+- package-ecosystem: github-actions
+  directory: /
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7 # 公開直後の版は避け、問題が見つかる時間をおく
+  groups:
+    actions:
+      patterns: ["*"]
