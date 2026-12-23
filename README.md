@@ -9,25 +9,24 @@
 - `enter` で雷が落ちる。星空では星が流れる
 - `q` で終わり、元の画面に戻る
 
-## ビルド・起動
+## インストール・起動
 
 Go 1.26 以降が必要。
 
 ```sh
-git clone https://github.com/sho-hata/hitoiki
-cd hitoiki
-go build -o build/hitoiki .
-./build/hitoiki                 # 雨
-./build/hitoiki -snow           # 雪
-./build/hitoiki -stars          # 星空
-./build/hitoiki -thunder        # 雷雨
-./build/hitoiki -snow -thunder  # 雪の雷
-./build/hitoiki -bg sea -stars  # 海の星空
+go install github.com/sho-hata/hitoiki@latest
 ```
 
-`go install .` で `$(go env GOPATH)/bin/hitoiki` に入る。そこに PATH が通っていれば、`hitoiki` だけで起動できる。
+`$(go env GOPATH)/bin` に入るので、そこに PATH を通しておく。
 
-作業中の画面を残したまま横のペインに映すには、ターミナルの分割機能を使う。上の GIF は、Rex で `rex split -- hitoiki` を実行したところ。`q` で終わるとペインも閉じる。
+```sh
+hitoiki                 # 雨
+hitoiki -snow           # 雪
+hitoiki -stars          # 星空
+hitoiki -thunder        # 雷雨
+hitoiki -snow -thunder  # 雪の雷
+hitoiki -bg sea -stars  # 海の星空
+```
 
 ## 操作
 
@@ -69,3 +68,7 @@ go build -o build/hitoiki .
 ## 仕組み
 
 上半分のブロック（`▀`）の文字色と背景色を塗り分けて、1 文字を縦 2 ピクセルとして使う。画像は使わず、文字だけで描いている。
+
+## ライセンス
+
+[MIT](LICENSE)
