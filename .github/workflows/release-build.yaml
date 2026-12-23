@@ -27,6 +27,8 @@ jobs:
     - name: build release archives
       id: goxz
       uses: Songmu/goxz@b7b74d681760746882693f3db7c94a0888a4b714 # v0.13.0
+      env:
+        CGO_ENABLED: "0" # 既定値はビルドする OS で変わり、同じソースでも実行ファイルが変わってしまう
       with:
         package-version: ${{ github.ref_name }}
         name: hitoiki
