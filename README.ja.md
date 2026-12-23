@@ -22,6 +22,13 @@ go install github.com/sho-hata/hitoiki@latest
 
 `$(go env GOPATH)/bin` に入るので、そこに PATH を通しておく。
 
+ビルド済みの実行ファイル（macOS / Linux / Windows）は [リリースページ](https://github.com/sho-hata/hitoiki/releases) にある。GitHub Actions でビルドし、どのソースとワークフローから作ったかの証明書を付けてある。[GitHub CLI](https://cli.github.com/) で検証できる。
+
+```sh
+gh attestation verify hitoiki_v1.0.0_darwin_arm64.zip --repo sho-hata/hitoiki \
+  --signer-workflow sho-hata/hitoiki/.github/workflows/release-build.yaml
+```
+
 ```sh
 hitoiki                 # 雨
 hitoiki -snow           # 雪

@@ -23,6 +23,13 @@ go install github.com/sho-hata/hitoiki@latest
 
 The binary goes to `$(go env GOPATH)/bin`, so make sure that is on your PATH.
 
+Prebuilt binaries for macOS, Linux and Windows are on the [releases page](https://github.com/sho-hata/hitoiki/releases). They are built on GitHub Actions and carry a signed record of the source and workflow they came from, which you can check with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify hitoiki_v1.0.0_darwin_arm64.zip --repo sho-hata/hitoiki \
+  --signer-workflow sho-hata/hitoiki/.github/workflows/release-build.yaml
+```
+
 ```sh
 hitoiki                 # rain
 hitoiki -snow           # snow

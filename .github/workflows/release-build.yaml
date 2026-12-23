@@ -1,0 +1,48 @@
+# 配布物のビルドと来歴の証明（attestation）。呼び出し側から独立させて、SLSA Build L3 を満たす
+name: release build
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+    - name: checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: setup go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false # ほかのワークフローが書いたキャッシュを配布物に混ぜない
+    - name: build release archives
+      id: goxz
+      uses: Songmu/goxz@b7b74d681760746882693f3db7c94a0888a4b714 # v0.13.0
+      with:
+        package-version: ${{ github.ref_name }}
+        name: hitoiki
+        os: linux,darwin,windows
+        arch: amd64,arm64
+        build-ldflags: -s -w
+        static: "true"
+        checksum: "true"
+    - name: attest build provenance
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: "${{ steps.goxz.outputs.output-dir }}/*"
+    - name: upload release artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-${{ github.ref_name }}
+        path: "${{ steps.goxz.outputs.output-dir }}/*"
+        if-no-files-found: error
+        retention-days: 1
