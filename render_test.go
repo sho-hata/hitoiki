@@ -1,0 +1,255 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// fakeTerminal は renderer が使うエスケープシーケンスだけを解釈する端末。
+type fakeTerminal struct {
+	t        *testing.T
+	cols     int
+	cells    []cell
+	row, col int
+	pen      cell
+}
+
+func (f *fakeTerminal) Write(p []byte) (int, error) {
+	for rest := p; len(rest) > 0; {
+		if rest[0] == 0x1b {
+			end := bytes.IndexFunc(rest[2:], func(r rune) bool { return r >= 0x40 && r <= 0x7e }) + 2
+			f.escape(string(rest[2:end]), rest[end])
+			rest = rest[end+1:]
+			continue
+		}
+		r, size := utf8.DecodeRune(rest)
+		rest = rest[size:]
+		i := f.row*f.cols + f.col
+		switch r {
+		case ' ':
+			f.cells[i] = cell{top: f.pen.bottom, bottom: f.pen.bottom}
+		case '▀':
+			f.cells[i] = f.pen
+		default:
+			f.cells[i] = cell{f.pen.top, f.pen.bottom, r}
+			if runeWidth(r) == 2 {
+				f.cells[i+1] = cell{f.pen.top, f.pen.bottom, wideTail}
+			}
+		}
+		if r == '▀' {
+			f.col++
+		} else {
+			f.col += runeWidth(r)
+		}
+	}
+	return len(p), nil
+}
+
+func (f *fakeTerminal) escape(params string, final byte) {
+	var n []int
+	for part := range strings.SplitSeq(params, ";") {
+		v, _ := strconv.Atoi(part)
+		n = append(n, v)
+	}
+	switch {
+	case final == 'H':
+		f.row, f.col = n[0]-1, n[1]-1
+	case final == 'm' && len(n) == 5:
+		c := rgb{uint8(n[2]), uint8(n[3]), uint8(n[4])}
+		if n[0] == 38 {
+			f.pen.top = c
+		} else {
+			f.pen.bottom = c
+		}
+	case final == 'm', final == 'J', strings.HasPrefix(params, "?2026"):
+	default:
+		f.t.Fatalf("知らないシーケンス: %q%c", params, final)
+	}
+}
+
+func TestRendererMatchesCanvas(t *testing.T) {
+	const cols, rows = 60, 20
+	term := &fakeTerminal{t: t, cols: cols, cells: make([]cell, cols*rows)}
+	r := &renderer{out: term, trueColor: true}
+	r.resize(cols, rows)
+	s := newScene(cols, rows*2, placeCity, weather{level: 4, wind: 2}, 1)
+	// 文字が伸び縮みしたり、全角と半角が入れ替わったりしても、跡が残らないこと
+	huds := []string{"", "↑↓ 嵐 5/5  ←→ 風 >>>", "雨 a雪", "a雨 雪", ""}
+	for i := range 100 {
+		s.update(testStep)
+		c := s.draw()
+		hud := huds[i/20]
+		if err := r.draw(c, hud); err != nil {
+			t.Fatal(err)
+		}
+		if term.row != rows-1 || term.col != cols-1 {
+			t.Fatalf("フレーム %d: カーソルが (%d, %d) に残っている。期待は右下", i, term.col, term.row)
+		}
+		var shown strings.Builder
+		for row := range rows {
+			for col := range cols {
+				got := term.cells[row*cols+col]
+				if row == rows-1 && got.char != 0 {
+					if got.char != wideTail {
+						shown.WriteRune(got.char)
+					}
+					continue
+				}
+				if want := (cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}); got != want {
+					t.Fatalf("フレーム %d の (%d, %d): 画面 %v、期待 %v", i, col, row, got, want)
+				}
+			}
+		}
+		if want := strings.ReplaceAll(hud, " ", ""); shown.String() != want {
+			t.Fatalf("フレーム %d の文字: 画面 %q、期待 %q", i, shown.String(), want)
+		}
+	}
+}
+
+func TestHUDText(t *testing.T) {
+	for level := minLevel; level <= maxLevel; level++ {
+		for wind := -maxWind; wind <= maxWind; wind++ {
+			for _, on := range []bool{false, true} {
+				now := weather{kind: kindSnow, level: level, wind: wind, thunder: on}
+				for place := range placeCount {
+					if text := hudText(place, now, on, 80); !strings.Contains(text, "終了") {
+						t.Errorf("%+v: 80 桁にキーの案内が収まらない: %q", now, text)
+					}
+					for cols := range 100 {
+						if text := hudText(place, now, on, cols); text != "" && hudColumn+textWidth(text) > cols {
+							t.Errorf("%d 桁からはみ出す: %q", cols, text)
+						}
+					}
+				}
+			}
+		}
+	}
+	if text := hudText(placeSea, weather{wind: 3, thunder: true}, false, 80); text != "↑↓ 星空 0/5  b 工場  enter 流れ星  space 停止  q 終了" {
+		t.Errorf("星空の表示が %q", text)
+	}
+	if text := hudText(placeCity, weather{kind: kindSnow, level: 3, wind: 3, thunder: true}, false, 80); text != "↑↓本降り 3/5  ←→風 >>>  s雨  t雷 ON  b田んぼ  enter落雷  space停止  q終了" {
+		t.Errorf("80 桁の表示が %q", text)
+	}
+	if text := hudText(placeCity, weather{level: 3, wind: 1}, false, 30); text != "本降り 3/5  風 >" {
+		t.Errorf("狭い画面の表示が %q", text)
+	}
+}
+
+func TestRendererWritesOnlyChanges(t *testing.T) {
+	var out bytes.Buffer
+	r := &renderer{out: &out, trueColor: true}
+	r.resize(10, 5)
+	c := newCanvas(10, 10)
+	r.draw(c, "")
+	out.Reset()
+	r.draw(c, "")
+	if strings.ContainsAny(out.String(), " ▀") {
+		t.Errorf("変化がないのに書き出した: %q", out.String())
+	}
+	c.set(3, 4, rgb{255, 0, 0})
+	out.Reset()
+	r.draw(c, "")
+	if n := strings.Count(out.String(), "▀"); n != 1 || !strings.Contains(out.String(), "\x1b[3;4H") {
+		t.Errorf("1 セルだけ書くはず: %q", out.String())
+	}
+}
+
+func TestTo256(t *testing.T) {
+	for want, c := range map[int]rgb{16: {}, 231: {255, 255, 255}, 196: {255, 0, 0}, 21: {0, 0, 255}, 244: {128, 128, 128}} {
+		if got := to256(c); got != want {
+			t.Errorf("to256(%v) = %d、期待は %d", c, got, want)
+		}
+	}
+}
+
+func TestParseKeys(t *testing.T) {
+	for input, want := range map[string][]key{
+		"q":                {keyQuit},
+		"\x03":             {keyQuit},
+		"\x1b":             {keyQuit},
+		"\x1b[A\x1b[B":     {keyUp, keyDown},
+		"\x1bOC\x1bOD":     {keyRight, keyLeft},
+		"\x1b[1;2A":        {keyUp},
+		"\x1b[3~ ":         {keyPause},
+		"\x1b[":            nil,
+		"\r":               {keySummon},
+		"\x1bx":            nil,
+		"ｑあｊ全角q":           {keyQuit}, // 全角の文字は無視する
+		"kjhlstbz":         {keyUp, keyDown, keyLeft, keyRight, keyKind, keyThunder, keyPlace},
+		"\x1b[200~\x1b[Aq": {keyUp, keyQuit},
+	} {
+		if got := parseKeys([]byte(input)); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("parseKeys(%q) = %v、期待は %v", input, got, want)
+		}
+	}
+}
+
+func TestParseOptions(t *testing.T) {
+	env := func(colorTerm string) func(string) string {
+		return func(name string) string {
+			if name == "COLORTERM" {
+				return colorTerm
+			}
+			return ""
+		}
+	}
+	opts, err := parseOptions([]string{"-level", "5", "-wind", "-3", "-seed", "9"}, env("truecolor"))
+	if err != nil || opts.level != 5 || opts.wind != -3 || opts.seed != 9 || !opts.trueColor {
+		t.Errorf("opts = %+v, err = %v", opts, err)
+	}
+	for args, want := range map[string]weather{
+		"-snow":           {kindSnow, 3, 1, false},
+		"-thunder":        {kindRain, 3, 1, true},
+		"-level 0":        {kindRain, 0, 1, false},
+		"-stars":          {kindRain, 0, 1, false},
+		"-snow -stars":    {kindSnow, 0, 1, false},
+		"-stars -level 4": {kindRain, 0, 1, false},
+	} {
+		if opts, err := parseOptions(strings.Fields(args), env("")); err != nil || opts.weather != want {
+			t.Errorf("%s: %+v, err = %v", args, opts.weather, err)
+		}
+	}
+	for name, place := range map[string]placeKind{"city": placeCity, "paddy": placePaddy, "sea": placeSea, "factory": placeFactory} {
+		if opts, err := parseOptions([]string{"-bg", name}, env("")); err != nil || opts.place != place {
+			t.Errorf("-bg %s: place = %v, err = %v", name, opts.place, err)
+		}
+	}
+	if opts, _ := parseOptions(nil, env("")); opts.trueColor {
+		t.Error("COLORTERM がないのに truecolor になった")
+	}
+	for _, args := range [][]string{{"-level", "-1"}, {"-level", "6"}, {"-wind", "4"}, {"-fps", "0"}, {"-color", "x"}, {"rain"}, {"-x"}, {"-bg", "moon"}} {
+		if _, err := parseOptions(args, env("")); err == nil {
+			t.Errorf("%v がエラーにならない", args)
+		}
+	}
+}
+
+func TestPress(t *testing.T) {
+	w := weather{level: 3, wind: 1}
+	for _, step := range []struct {
+		key  key
+		want weather
+	}{
+		{keyThunder, weather{kindRain, 3, 1, true}},
+		{keyKind, weather{kindSnow, 3, 1, true}},
+		{keyLeft, weather{kindSnow, 3, 0, true}},
+		{keyDown, weather{kindSnow, 2, 0, true}},
+		{keyDown, weather{kindSnow, 1, 0, true}},
+		{keyDown, weather{kindSnow, 0, 0, true}},
+		{keyDown, weather{kindSnow, 0, 0, true}},
+		// 星空では強さのほかは変わらず、強くすると元の天気に戻る
+		{keyLeft, weather{kindSnow, 0, 0, true}},
+		{keyThunder, weather{kindSnow, 0, 0, true}},
+		{keyKind, weather{kindSnow, 0, 0, true}},
+		{keyUp, weather{kindSnow, 1, 0, true}},
+		{keyKind, weather{kindRain, 1, 0, true}},
+	} {
+		if w = w.press(step.key); w != step.want {
+			t.Fatalf("キー %v の後が %+v、期待は %+v", step.key, w, step.want)
+		}
+	}
+}

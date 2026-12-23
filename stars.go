@@ -1,0 +1,178 @@
+package main
+
+import (
+	"math"
+	"math/rand/v2"
+)
+
+var (
+	starColors = []rgb{hex(0xc8d4ff), hex(0xc8d4ff), hex(0xa4bcf2), hex(0xf0dcc0)}
+	milkyWay   = hex(0x5a5f96)
+	moonHalo   = hex(0x8c93b8)
+	meteorHead = hex(0xdfe6ff)
+)
+
+// star は星。
+type star struct {
+	x, y        int
+	bright      float64
+	color       rgb
+	phase, pace float64 // またたきのずれと速さ
+}
+
+// meteor は流れ星。
+type meteor struct {
+	x, y, vx, vy float64
+	age, life    float64
+}
+
+var moon = sprite{
+	"..mmm..",
+	".mmn...",
+	"mmn....",
+	"mmn....",
+	"mmmn..m",
+	".mmmmm.",
+	"..mmm..",
+}
+
+// placeStars は星・月・天の川の位置を決める。
+func (t *scenery) placeStars(rng *rand.Rand) {
+	size := len(moon)
+	t.moonX = int(float64(t.w)*(0.1+0.75*rng.Float64())) - size/2
+	t.moonY = 1 + t.ground/14
+	nearMoon := func(x, y int) bool {
+		return math.Hypot(float64(x-t.moonX-size/2), float64(y-t.moonY-size/2)) < float64(size)
+	}
+	for range t.w * t.ground / 63 {
+		x, y := rng.IntN(max(1, t.w)), int(float64(t.ground)*math.Pow(rng.Float64(), 1.3))
+		p := star{
+			x: x, y: y, bright: 0.34,
+			color: starColors[rng.IntN(len(starColors))],
+			phase: rng.Float64() * 2 * math.Pi,
+			pace:  0.8 + rng.Float64()*1.8,
+		}
+		if r := rng.Float64(); r > 0.93 {
+			p.bright = 0.9
+		} else if r > 0.7 {
+			p.bright = 0.58
+		}
+		if t.openSky(x, y) && !nearMoon(x, y) {
+			t.stars = append(t.stars, p)
+		}
+	}
+
+	// 天の川は、空を斜めに横切るむらのある帯
+	t.milky = make([]float64, t.w*t.ground)
+	middle, lean := float64(t.w)*(0.25+0.5*rng.Float64()), 0.9+rng.Float64()*0.7
+	width := 5 + float64(t.w)*0.07
+	for y := range t.ground {
+		for x := range t.w {
+			across := (float64(x) - middle + (float64(y)-float64(t.ground)*0.4)*lean) / width
+			patchy := 0.65 + 0.35*math.Sin(float64(x)*0.23+float64(y)*0.41)*math.Sin(float64(x)*0.11-float64(y)*0.3)
+			v := math.Exp(-across*across) * patchy * (1 - 0.7*float64(y)/float64(t.ground))
+			t.milky[y*t.w+x] = dither(v, 5, x, y)
+		}
+	}
+}
+
+// openSky は、(x, y) が遠くのビルに隠れない空かどうか。
+func (t *scenery) openSky(x, y int) bool {
+	return x >= 0 && x < t.w && y >= 0 && y < t.skyline[x]
+}
+
+func (s *scene) updateStars(dt float64) {
+	clear := 0.0
+	if s.starry() {
+		clear = 1
+	}
+	s.clear = approach(s.clear, clear, dt/4)
+
+	flying := s.meteors[:0]
+	for _, m := range s.meteors {
+		m.age += dt
+		m.x += m.vx * dt
+		m.y += m.vy * dt
+		if m.age < m.life {
+			flying = append(flying, m)
+		}
+	}
+	s.meteors = flying
+	if s.starry() && s.time >= s.nextMeteor {
+		s.launchMeteor()
+		s.nextMeteor = s.time + 4 + s.rng.Float64()*7
+	}
+}
+
+// launchMeteor は今すぐ星を流す。
+func (s *scene) launchMeteor() {
+	m := meteor{
+		x:    float64(s.w) * (0.1 + 0.8*s.rng.Float64()),
+		y:    float64(s.ground) * 0.22 * s.rng.Float64(),
+		vx:   (45 + float64(s.w)*0.35) * (0.8 + 0.4*s.rng.Float64()),
+		life: 0.6 + 0.5*s.rng.Float64(),
+	}
+	if m.x > float64(s.w)/2 {
+		m.vx = -m.vx // 広く空いている方へ流す
+	}
+	m.vy = math.Abs(m.vx) * (0.25 + 0.3*s.rng.Float64())
+	s.meteors = append(s.meteors, m)
+}
+
+func (s *scene) blendSky(x, y int, c rgb, alpha float64) {
+	if s.openSky(x, y) {
+		s.out.blend(x, y, c, alpha*s.clear)
+	}
+}
+
+func (s *scene) drawStars() {
+	if s.clear == 0 {
+		return
+	}
+	for i, v := range s.milky {
+		if v > 0 {
+			s.blendSky(i%s.w, i/s.w, milkyWay, v*0.28)
+		}
+	}
+	for _, p := range s.stars {
+		twinkle := 0.5 + 0.5*math.Sin(s.time*p.pace+p.phase)
+		alpha := p.bright * (0.65 + 0.35*twinkle)
+		s.blendSky(p.x, p.y, p.color, alpha)
+		if p.bright > 0.8 && twinkle > 0.6 { // 明るい星は、またたくと十字に光る
+			for _, d := range [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+				s.blendSky(p.x+d[0], p.y+d[1], p.color, alpha*0.28)
+			}
+		}
+	}
+	s.drawMoon()
+	for _, m := range s.meteors {
+		s.drawMeteor(m)
+	}
+}
+
+func (s *scene) drawMoon() {
+	const radius = 10
+	center := len(moon) / 2
+	for dy := -radius; dy <= radius; dy++ {
+		for dx := -radius; dx <= radius; dx++ {
+			x, y := s.moonX+center+dx, s.moonY+center+dy
+			v := 1 - math.Hypot(float64(dx), float64(dy))/radius
+			if v > 0 {
+				s.blendSky(x, y, moonHalo, dither(v*v*0.4, 14, x, y))
+			}
+		}
+	}
+	moon.each(func(x, y int, c rgb) { s.blendSky(s.moonX+x, s.moonY+y, c, 1) })
+}
+
+func (s *scene) drawMeteor(m meteor) {
+	const tail = 11
+	fade := math.Sin(math.Pi * m.age / m.life)
+	speed := math.Abs(m.vx)
+	for i := range tail {
+		x := int(math.Round(m.x - m.vx/speed*float64(i)))
+		y := int(math.Round(m.y - m.vy/speed*float64(i)))
+		rest := 1 - float64(i)/tail
+		s.blendSky(x, y, meteorHead, 0.85*fade*rest*rest)
+	}
+}
