@@ -147,6 +147,7 @@ Options:
                 (default random)
   -color MODE   auto / truecolor / 256 (default auto)
   -lang MODE    language: auto / en / ja (default auto, from your locale)
+  -update       install the latest release, if there is a newer one, and exit
 
 Keys:
   b             next scene: city → paddy → sea → factory → temple → station
@@ -203,6 +204,7 @@ var japanese = messages{
   -seed N       景色を決める数。同じ数なら同じ景色になる（既定は毎回ランダム）
   -color MODE   auto / truecolor / 256（既定 auto）
   -lang MODE    表示の言語。auto / en / ja（既定 auto。OS の言語設定に合わせる）
+  -update       新しい版が出ていれば入れ替えて、終了する
 
 操作:
   b             背景を街 → 山と田んぼ → 海 → 工場地帯 → 寺 → 駅の順に切り替える

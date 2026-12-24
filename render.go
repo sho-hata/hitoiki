@@ -49,8 +49,8 @@ func (r *renderer) resize(cols, rows int) {
 	r.buf = append(r.buf[:0], "\x1b[0m\x1b[2J"...)
 }
 
-// draw は 1 フレームを書き出す。hud は最下行に重ねる。
-func (r *renderer) draw(c *canvas, hud string) error {
+// draw は 1 フレームを書き出す。hud の各行は、最後の行が最下行に来るように重ねる。
+func (r *renderer) draw(c *canvas, hud ...string) error {
 	r.buf = append(r.buf, "\x1b[?2026h"...) // 同期出力。対応端末ではちらつかない
 	var pen cell
 	penSet := false
@@ -59,8 +59,8 @@ func (r *renderer) draw(c *canvas, hud string) error {
 		for col := range line {
 			line[col] = cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}
 		}
-		if row == r.rows-1 {
-			overlay(line, hud)
+		if i := row - (r.rows - len(hud)); i >= 0 {
+			overlay(line, hud[i])
 		}
 		cursor := -1
 		for col, now := range line {

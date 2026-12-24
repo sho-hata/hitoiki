@@ -45,6 +45,18 @@ hitoiki -snow -thunder  # thundersnow
 hitoiki -bg sea -stars  # starry sky over the sea
 ```
 
+### Updating
+
+When a newer version is out, a faint `update available` notice appears just above the key hints, unless the terminal is too narrow for it. To install it:
+
+```sh
+hitoiki -update
+```
+
+If you installed it with Homebrew, this runs `brew upgrade`. Otherwise it downloads the release, checks it against `SHA256SUMS`, and replaces the binary.
+
+hitoiki asks GitHub for the latest version each time it starts. To turn that off, set the environment variable `HITOIKI_NO_UPDATE_CHECK` to any value, such as `1`.
+
 ## Keys
 
 Once it is running, you can change both the weather and the scene from the keyboard.
@@ -78,6 +90,7 @@ The current weather and the available keys are always shown faintly on the botto
 | `-seed N` | random | Number that decides the scenery. The same number at the same screen size gives the same scenery |
 | `-color MODE` | `auto` | `truecolor` / `256` / `auto` (decided from `COLORTERM`) |
 | `-lang MODE` | `auto` | Language of the screen, help and errors: `en` / `ja` / `auto` (Japanese if `LC_ALL`, `LC_MESSAGES` or `LANG` says so, otherwise English) |
+| `-update` | off | Install the latest release, if there is a newer one, and exit |
 
 It is designed for terminals of 80×24 or larger. 256 colors cannot express navy blue, so the night sky turns gray. If drawing is slow, for example over SSH, lower `-fps`.
 

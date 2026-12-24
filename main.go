@@ -22,6 +22,7 @@ type options struct {
 	fps       int
 	seed      uint64
 	trueColor bool
+	update    bool
 	text      *messages
 }
 
@@ -31,13 +32,25 @@ func main() {
 		fmt.Print(opts.text.usage)
 		return
 	}
-	if err == nil {
+	switch {
+	case err != nil:
+	case opts.update:
+		err = update()
+	default:
 		err = run(opts)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hitoiki:", err)
 		os.Exit(1)
 	}
+}
+
+func update() error {
+	u, err := newUpdater()
+	if err != nil {
+		return err
+	}
+	return u.update()
 }
 
 func parseOptions(args []string, getenv func(string) string) (options, error) {
@@ -56,6 +69,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	flags.Uint64Var(&opts.seed, "seed", rand.Uint64(), "")
 	flags.StringVar(&color, "color", "auto", "")
 	flags.StringVar(&lang, "lang", "auto", "")
+	flags.BoolVar(&opts.update, "update", false, "")
 	err := flags.Parse(args)
 	// 使い方とエラーも同じ言語で出せるよう、先に決めておく
 	text, known := languageOf(lang, getenv)
@@ -118,6 +132,7 @@ func run(opts options) error {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	keys := make(chan key)
 	go readKeys(os.Stdin, keys)
+	newerFound := watchForUpdate(os.Getenv)
 
 	frame := time.Second / time.Duration(opts.fps)
 	ticker := time.NewTicker(frame)
@@ -125,7 +140,7 @@ func run(opts options) error {
 
 	screen := &renderer{out: os.Stdout, trueColor: opts.trueColor}
 	var view *scene
-	paused := false
+	paused, newer := false, ""
 	last := time.Now()
 	for {
 		select {
@@ -147,6 +162,7 @@ func run(opts options) error {
 			if view != nil {
 				view.setWeather(opts.weather)
 			}
+		case newer = <-newerFound:
 		case now := <-ticker.C:
 			cols, rows, err := term.GetSize(stdout)
 			if err != nil {
@@ -172,7 +188,8 @@ func run(opts options) error {
 			if !paused {
 				view.update(elapsed.Seconds())
 			}
-			if err := screen.draw(view.draw(), opts.text.hudText(opts.place, opts.weather, paused, cols)); err != nil {
+			hud := opts.text.hudText(opts.place, opts.weather, paused, cols)
+			if err := screen.draw(view.draw(), updateText(newer, cols), hud); err != nil {
 				return err
 			}
 		}
