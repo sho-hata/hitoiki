@@ -15,7 +15,13 @@ Pixel-art rain, snow and starry nights for your terminal. Run one command and th
 
 ## Install and run
 
-Requires Go 1.26 or later.
+With [Homebrew](https://brew.sh/) on macOS or Linux:
+
+```sh
+brew install sho-hata/tap/hitoiki
+```
+
+With Go 1.26 or later:
 
 ```sh
 go install github.com/sho-hata/hitoiki@latest

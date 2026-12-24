@@ -14,7 +14,13 @@
 
 ## インストール・起動
 
-Go 1.26 以降が必要。
+macOS と Linux では [Homebrew](https://brew.sh/) で入れられる。
+
+```sh
+brew install sho-hata/tap/hitoiki
+```
+
+Go 1.26 以降があれば、`go install` でも入る。
 
 ```sh
 go install github.com/sho-hata/hitoiki@latest
