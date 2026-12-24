@@ -36,3 +36,42 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ github.ref_name }}
       run: gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+    - name: checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - name: checkout tap
+      uses: actions/checkout@v7.0.1
+      with:
+        repository: sho-hata/homebrew-tap
+        token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        path: homebrew-tap
+    - name: render formula
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+        scripts/render-formula.sh "$TAG" < SHA256SUMS > homebrew-tap/Formula/hitoiki.rb
+    - name: push formula
+      working-directory: homebrew-tap
+      env:
+        TAG: ${{ github.ref_name }}
+      run: |
+        git add Formula/hitoiki.rb
+        if git diff --cached --quiet; then
+          echo "Formula is already up to date"
+          exit 0
+        fi
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git commit -m "Update hitoiki to $TAG"
+        git push
