@@ -33,7 +33,7 @@ type window struct {
 	color      rgb
 }
 
-// placeKind は背景の場所。
+// placeKind identifies the background scene.
 type placeKind int
 
 const (
@@ -46,46 +46,46 @@ const (
 	placeCount
 )
 
-// groundShare は、画面の下からどれだけを地面や水面にするか。
+// groundShare is the fraction of screen height occupied by ground or water.
 var groundShare = [placeCount]float64{
 	placeCity: 0.25, placePaddy: 0.36, placeSea: 0.38, placeFactory: 0.25, placeTemple: 0.3, placeStation: 0.55,
 }
 
-// scenery は背景。画面サイズか場所が変わったときに組み立て直す。
+// scenery holds the static background layers, rebuilt on resize or scene change.
 type scenery struct {
 	place  placeKind
 	w, h   int
-	ground int // 地面の一番上の行
+	ground int // top row of the ground
 
-	sky     *canvas // 空と遠景
-	near    *canvas // 手前の建物など
-	solid   []bool  // near のうち塗ってあるピクセル
-	glow    *canvas // 光源が周りに足す光
+	sky     *canvas // sky and distant scenery
+	near    *canvas // foreground buildings and structures
+	solid   []bool  // opaque pixels in near
+	glow    *canvas // additive light cast around light sources
 	windows []window
-	beacons [][2]int // 点滅する赤い灯
+	beacons [][2]int // blinking red warning lights
 
-	floor     *canvas   // 雪のない地面の色
-	gloss     []float64 // 地面が、その上の景色をどれだけ映すか
-	puddle    []bool    // 水面。雨の波紋が広がり、雪が積もりにくい
-	mirror    float64   // 地面を 1 行下がるごとに、映す景色を何行上へずらすか
-	openWater bool      // 地面が海。いつも波があり、雪は積もらない
-	swept     []bool    // 雪が積もらない所。列車の通るレール
+	floor     *canvas   // snow-free ground color
+	gloss     []float64 // how strongly the ground reflects the scene above it
+	puddle    []bool    // water surfaces where ripples form and snow resists settling
+	mirror    float64   // sky rows stepped upward per ground row in reflections
+	openWater bool      // open sea: always wavy, never accumulates snow
+	swept     []bool    // surfaces kept clear of snow (rails)
 
-	drifts  []drift // 手前で雪が積もる場所
+	drifts  []drift // foreground surfaces where snow accumulates
 	farSnow []farSnow
-	topSnow []float64 // near のうち、上から見えている屋根などに積もる雪の濃さ
+	topSnow []float64 // snow opacity on top-facing foreground surfaces in near
 
-	skyline      []int // 列ごとの、遠景の一番上の行
+	skyline      []int // highest distant-scenery row per column
 	stars        []star
-	milky        []float64 // 天の川の濃さ
+	milky        []float64 // Milky Way intensity
 	moonX, moonY int
 
-	chimneys   [][2]int // 煙の出る煙突の先
-	flares     [][2]int // 炎の出る塔の先
+	chimneys   [][2]int // smoking chimney tips
+	flares     [][2]int // flare-stack tips
 	boats      [][2]int
-	lighthouse *[2]int // 灯台の灯
-	poleAt     int     // 左端の電柱の位置
-	viaduct    int     // 列車の走る高架の、線路の行。0 ならない
+	lighthouse *[2]int // lighthouse lantern
+	poleAt     int     // x position of the leftmost utility pole
+	viaduct    int     // rail row of the viaduct, or 0 if none
 }
 
 func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
@@ -127,7 +127,7 @@ func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
 	return t
 }
 
-// paintFar は遠景の 1 列を、top から地面まで塗る。下に行くほど雨でかすむ。
+// paintFar paints one column of distant scenery from top to ground, fading into haze near the bottom.
 func (t *scenery) paintFar(x, top int, c rgb) {
 	if x < 0 || x >= t.w {
 		return
@@ -157,7 +157,7 @@ func (t *scenery) paint(x, y int, c rgb) {
 	}
 }
 
-// paintTop は、雪の積もる面を塗る。amount は積もりきったときの雪の濃さ。
+// paintTop paints a snow-collecting surface; amount is the snow opacity at full cover.
 func (t *scenery) paintTop(x, y int, c rgb, amount float64) {
 	if t.near.inside(x, y) {
 		t.paint(x, y, c)
@@ -188,7 +188,7 @@ func (t *scenery) placeLamp(x int) {
 	headX, headY := x-6, top+1
 	t.shine(headX, headY, 11, 1, lampLight, 0.36)
 	t.shine(headX, foot+(t.h-foot)/3, 19, 0.28, lampLight, 0.3)
-	// 街灯の下に広がる光の円錐
+	// cone of light spreading below the streetlight
 	reach := foot - headY
 	for y := headY + 1; y < foot; y++ {
 		down := float64(y-headY) / float64(reach)
@@ -208,7 +208,7 @@ func (t *scenery) placeVendingMachine(x int) {
 	t.shine(x+4, t.ground+2, 11, 0.35, vendLight, 0.25)
 }
 
-// shine は (x, y) を中心に光をにじませる。flat は縦のつぶれ具合（1 で円）。
+// shine casts a radial glow around (x, y); flat squashes vertically (1 is circular).
 func (t *scenery) shine(x, y, radius int, flat float64, c rgb, strength float64) {
 	for dy := -radius; dy <= radius; dy++ {
 		for dx := -radius; dx <= radius; dx++ {
@@ -224,7 +224,7 @@ func (t *scenery) addGlow(x, y int, c rgb, v float64) {
 	t.glow.set(x, y, add(t.glow.at(x, y), c.scale(dither(v, 14, x, y))))
 }
 
-// layAsphalt は水たまりのある濡れた舗装の地面を作る。
+// layAsphalt builds wet asphalt pavement with puddles.
 func (t *scenery) layAsphalt(rng *rand.Rand) {
 	for y := t.ground; y < t.h; y++ {
 		down := float64(y-t.ground) / float64(t.h-t.ground)

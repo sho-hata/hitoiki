@@ -17,7 +17,8 @@ var (
 	flareLight = hex(0xc98546)
 )
 
-// buildFactory は夜の工場地帯。蒸留塔・タンク・煙突・フレアスタックが並ぶ。
+// buildFactory builds a night industrial district with distillation columns,
+// tanks, chimneys, and flare stacks.
 func (t *scenery) buildFactory(rng *rand.Rand) {
 	t.buildFarPlants(rng)
 	units := []func(*rand.Rand, int) int{
@@ -29,7 +30,7 @@ func (t *scenery) buildFactory(rng *rand.Rand) {
 	}
 	t.layPipes()
 	t.layAsphalt(rng)
-	for y := range t.ground { // 工場の明かりで、空の低い所がぼんやり明るい
+	for y := range t.ground { // factory glow faintly lights the lower sky
 		low := clamp01(float64(y)/float64(t.ground)*1.5 - 0.5)
 		for x := range t.w {
 			t.sky.blend(x, y, flareLight, 0.17*low*low)
@@ -57,19 +58,19 @@ func (t *scenery) buildFarPlants(rng *rand.Rand) {
 	}
 }
 
-// addBulb は設備に付いた小さな明かりを灯す。
+// addBulb lights a small lamp attached to equipment.
 func (t *scenery) addBulb(rng *rand.Rand, x, y int) {
 	c := bulbs[rng.IntN(len(bulbs))]
 	t.paint(x, y, c)
 	t.shine(x, y, 5, 1, c, 0.2)
 }
 
-// tall は、地面までの高さに対する割合をピクセル数にする。
+// tall converts a fraction of the sky height into pixels.
 func (t *scenery) tall(rng *rand.Rand, low, high float64) int {
 	return max(4, int(float64(t.ground)*(low+(high-low)*rng.Float64())))
 }
 
-// buildColumns は蒸留塔。踊り場ごとに明かりが付く。
+// buildColumns builds distillation columns with lit landings.
 func (t *scenery) buildColumns(rng *rand.Rand, x int) int {
 	start := x
 	for range 2 + rng.IntN(2) {
@@ -91,7 +92,7 @@ func (t *scenery) buildColumns(rng *rand.Rand, x int) int {
 	return x - start
 }
 
-// buildSphere は球形のガスタンク。
+// buildSphere builds a spherical gas tank.
 func (t *scenery) buildSphere(rng *rand.Rand, x int) int {
 	radius := max(3, min(8, t.ground/6))
 	cx, cy := x+radius, t.ground-radius-4
@@ -113,7 +114,7 @@ func (t *scenery) buildSphere(rng *rand.Rand, x int) int {
 	return radius*2 + 1
 }
 
-// buildChimney は紅白の煙突。
+// buildChimney builds a red-and-white striped chimney.
 func (t *scenery) buildChimney(rng *rand.Rand, x int) int {
 	const width = 4
 	height := t.tall(rng, 0.6, 0.78)
@@ -137,7 +138,7 @@ func (t *scenery) buildChimney(rng *rand.Rand, x int) int {
 	return width
 }
 
-// buildFrame は、鉄骨のあいだに明かりが並ぶプラント。
+// buildFrame builds an open steel-frame plant lined with lights.
 func (t *scenery) buildFrame(rng *rand.Rand, x int) int {
 	width, height := 19+6*rng.IntN(2), t.tall(rng, 0.28, 0.44)
 	top := t.ground - height
@@ -156,7 +157,7 @@ func (t *scenery) buildFrame(rng *rand.Rand, x int) int {
 	return width
 }
 
-// buildTank は円筒の貯蔵タンク。階段に沿って明かりが付く。
+// buildTank builds a cylindrical storage tank with lights along its stairs.
 func (t *scenery) buildTank(rng *rand.Rand, x int) int {
 	width, height := 16+rng.IntN(7), max(4, min(14, t.ground/5))
 	top := t.ground - height
@@ -171,13 +172,13 @@ func (t *scenery) buildTank(rng *rand.Rand, x int) int {
 	return width
 }
 
-// buildFlare は、余ったガスを燃やすフレアスタック。
+// buildFlare builds a flare stack that burns excess gas.
 func (t *scenery) buildFlare(rng *rand.Rand, x int) int {
 	const width = 5
 	height := t.tall(rng, 0.52, 0.68)
 	top := t.ground - height
 	t.fill(x+2, top, 1, height, steelLight)
-	for y := top + 4; y < t.ground; y++ { // 鉄骨の筋交い
+	for y := top + 4; y < t.ground; y++ { // steel lattice bracing
 		t.paint(x, y, pipe)
 		t.paint(x+4, y, pipe)
 		if v := (y - top) % 4; v < 2 {
@@ -188,7 +189,7 @@ func (t *scenery) buildFlare(rng *rand.Rand, x int) int {
 	return width
 }
 
-// layPipes は、設備のあいだの空いた所に配管を通す。
+// layPipes runs piping through the gaps between structures.
 func (t *scenery) layPipes() {
 	for x := range t.w {
 		for _, up := range []int{7, 5} {
@@ -206,7 +207,7 @@ func (t *scenery) layPipes() {
 	}
 }
 
-// drawSmoke は煙突の煙を描く。風に流されながら広がって薄れる。
+// drawSmoke draws chimney smoke drifting, spreading, and fading in the wind.
 func (s *scene) drawSmoke() {
 	const puffs = 12
 	for n, c := range s.chimneys {
@@ -228,8 +229,8 @@ func (s *scene) drawSmoke() {
 	}
 }
 
-// drawFlames はフレアスタックの炎を描く。雨や雪の日は消えていて、晴れるにつれて
-// 燃え上がる。
+// drawFlames draws the flare-stack flames. They stay out during rain or snow
+// and rise as the sky clears.
 func (s *scene) drawFlames() {
 	if s.clear == 0 {
 		return

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// messages は画面とエラーに出す文言。言語ごとに 1 つ用意する。
+// messages holds localized UI and error strings, one instance per language.
 type messages struct {
 	usage string
 
@@ -20,7 +20,7 @@ type messages struct {
 	quit         string
 	wind         string
 	noWind       string
-	// tight は、キーと文言のあいだの空白を省いても読めるか。
+	// tight reports whether spaces between keys and labels can be omitted legibly.
 	tight bool
 
 	notTerminal string
@@ -33,8 +33,8 @@ type messages struct {
 	badLang     string
 }
 
-// languageOf は、-lang の値と環境変数から表示の言語を決める。環境変数は POSIX の
-// 優先順に見て、日本語でなければ英語にする。
+// languageOf selects the display language from -lang and POSIX locale env vars,
+// falling back to English when not Japanese.
 func languageOf(mode string, getenv func(string) string) (*messages, bool) {
 	switch mode {
 	case "en":
@@ -53,7 +53,7 @@ func languageOf(mode string, getenv func(string) string) (*messages, bool) {
 	return &english, mode == "auto"
 }
 
-// windText は風の向きと強さ。
+// windText formats wind direction and strength.
 func (m *messages) windText(wind int) string {
 	if wind == 0 {
 		return m.noWind
@@ -71,7 +71,7 @@ func windArrows(wind int) string {
 	return "-"
 }
 
-// hudText は最下行に出す、今の天気とキーの案内。cols に収まらなければ短くする。
+// hudText formats the current weather and key hints for the bottom row, shortening to fit cols.
 func (m *messages) hudText(place placeKind, now weather, paused bool, cols int) string {
 	type hint struct{ key, label string }
 	status := fmt.Sprintf("%s %d/%d", m.levels[now.kind][now.level], now.level, maxLevel)
@@ -106,8 +106,8 @@ func (m *messages) hudText(place placeKind, now weather, paused bool, cols int) 
 	}
 	short := list("", full...)
 	if !m.tight {
-		// 英語は空白を省けないので、風は矢印だけにして案内を 1 つ減らす。
-		// 一時停止中は enter が効かないので、再開のほうを残す
+		// English needs spaces between keys and labels, so drop the wind word and one hint.
+		// While paused, enter does nothing, so keep the resume hint instead.
 		wind.label = windArrows(now.wind)
 		last := summon
 		if paused {

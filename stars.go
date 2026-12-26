@@ -12,15 +12,15 @@ var (
 	meteorHead = hex(0xdfe6ff)
 )
 
-// star は星。
+// star represents a single star.
 type star struct {
 	x, y        int
 	bright      float64
 	color       rgb
-	phase, pace float64 // またたきのずれと速さ
+	phase, pace float64 // twinkle phase offset and speed
 }
 
-// meteor は流れ星。
+// meteor represents a shooting star.
 type meteor struct {
 	x, y, vx, vy float64
 	age, life    float64
@@ -36,7 +36,7 @@ var moon = sprite{
 	"..mmm..",
 }
 
-// placeStars は星・月・天の川の位置を決める。
+// placeStars chooses positions for the stars, moon, and Milky Way.
 func (t *scenery) placeStars(rng *rand.Rand) {
 	size := len(moon)
 	t.moonX = int(float64(t.w)*(0.1+0.75*rng.Float64())) - size/2
@@ -62,7 +62,7 @@ func (t *scenery) placeStars(rng *rand.Rand) {
 		}
 	}
 
-	// 天の川は、空を斜めに横切るむらのある帯
+	// The Milky Way is a patchy band slanting across the sky.
 	t.milky = make([]float64, t.w*t.ground)
 	middle, lean := float64(t.w)*(0.25+0.5*rng.Float64()), 0.9+rng.Float64()*0.7
 	width := 5 + float64(t.w)*0.07
@@ -76,7 +76,7 @@ func (t *scenery) placeStars(rng *rand.Rand) {
 	}
 }
 
-// openSky は、(x, y) が遠くのビルに隠れない空かどうか。
+// openSky reports whether (x, y) is sky not occluded by distant scenery.
 func (t *scenery) openSky(x, y int) bool {
 	return x >= 0 && x < t.w && y >= 0 && y < t.skyline[x]
 }
@@ -104,7 +104,7 @@ func (s *scene) updateStars(dt float64) {
 	}
 }
 
-// launchMeteor は今すぐ星を流す。
+// launchMeteor immediately launches a shooting star.
 func (s *scene) launchMeteor() {
 	m := meteor{
 		x:    float64(s.w) * (0.1 + 0.8*s.rng.Float64()),
@@ -113,7 +113,7 @@ func (s *scene) launchMeteor() {
 		life: 0.6 + 0.5*s.rng.Float64(),
 	}
 	if m.x > float64(s.w)/2 {
-		m.vx = -m.vx // 広く空いている方へ流す
+		m.vx = -m.vx // aim toward the wider side of the sky
 	}
 	m.vy = math.Abs(m.vx) * (0.25 + 0.3*s.rng.Float64())
 	s.meteors = append(s.meteors, m)
@@ -138,7 +138,7 @@ func (s *scene) drawStars() {
 		twinkle := 0.5 + 0.5*math.Sin(s.time*p.pace+p.phase)
 		alpha := p.bright * (0.65 + 0.35*twinkle)
 		s.blendSky(p.x, p.y, p.color, alpha)
-		if p.bright > 0.8 && twinkle > 0.6 { // 明るい星は、またたくと十字に光る
+		if p.bright > 0.8 && twinkle > 0.6 { // bright stars flare into a cross as they twinkle
 			for _, d := range [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
 				s.blendSky(p.x+d[0], p.y+d[1], p.color, alpha*0.28)
 			}

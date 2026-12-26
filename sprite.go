@@ -1,10 +1,10 @@
 package main
 
-// sprite は 1 文字 1 ピクセルのドット絵。'.' は透明。
+// sprite is pixel art with one character per pixel; '.' is transparent.
 type sprite []string
 
 var spritePalette = map[byte]rgb{
-	// 自動販売機
+	// vending machine
 	'W': hex(0xa3b1cb),
 	'w': hex(0x7787ab),
 	'g': hex(0x4c597d),
@@ -13,21 +13,21 @@ var spritePalette = map[byte]rgb{
 	'2': hex(0x5585a6),
 	'3': hex(0xa8905a),
 	'4': hex(0x5f9172),
-	// 月
+	// moon
 	'm': hex(0xcdc6ac),
 	'n': hex(0x86847f),
-	// 農家
+	// farmhouse
 	't': hex(0x232b48),
 	'T': hex(0x39436a),
 	'p': hex(0x171d33),
 	'L': hex(0x947b55),
 	'd': hex(0x0d1122),
-	// 船
+	// boat
 	'a': hex(0x39446c),
 	'A': hex(0x5a668f),
 	'b': hex(0x222a49),
 	'c': hex(0x68739a),
-	// 石灯籠
+	// stone lantern
 	'h': hex(0x3f496c),
 	'H': hex(0x283150),
 	'i': hex(0xc79d63),

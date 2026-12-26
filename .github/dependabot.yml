@@ -5,7 +5,7 @@ updates:
   schedule:
     interval: weekly
   cooldown:
-    default-days: 7 # 公開直後の版は避け、問題が見つかる時間をおく
+    default-days: 7 # Avoid brand-new releases to give issues time to surface
   groups:
     actions:
       patterns: ["*"]

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# リリースの SHA256SUMS を標準入力で受け取り、Homebrew の Formula を標準出力に書く
+# Read a release SHA256SUMS from stdin and write a Homebrew Formula to stdout.
 #   scripts/render-formula.sh v1.2.3 < SHA256SUMS > hitoiki.rb
 set -euo pipefail
 
 tag="${1:?usage: render-formula.sh TAG < SHA256SUMS}"
 sums="$(cat)"
 
-# 配布物の url と sha256 の行を出す。SHA256SUMS に載っていなければ失敗する
+# Print the url and sha256 lines for an archive; fail if it is missing from SHA256SUMS.
 source_of() {
   local file="hitoiki_${tag}_$1" sum
   sum="$(awk -v file="$file" '$2 == file { print $1 }' <<<"$sums")"
@@ -18,7 +18,7 @@ source_of() {
   printf '      sha256 "%s"' "$sum"
 }
 
-# ヒアドキュメントの中で失敗しても set -e では止まらないので、先に変数へ入れる
+# Failures inside a heredoc do not stop set -e, so evaluate them into variables first.
 darwin_arm64="$(source_of darwin_arm64.zip)"
 darwin_amd64="$(source_of darwin_amd64.zip)"
 linux_arm64="$(source_of linux_arm64.tar.gz)"

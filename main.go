@@ -1,4 +1,4 @@
-// hitoiki はターミナルにドット絵の雨・雪・星空を映す。
+// hitoiki displays pixel-art rain, snow, and starry nights in the terminal.
 package main
 
 import (
@@ -71,7 +71,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	var place string
 	var snow, stars bool
 	flags := flag.NewFlagSet("hitoiki", flag.ContinueOnError)
-	flags.SetOutput(new(strings.Builder)) // 使い方とエラーは main で出す
+	flags.SetOutput(new(strings.Builder)) // usage and errors are printed in main
 	flags.StringVar(&place, "bg", "city", "")
 	flags.BoolVar(&snow, "snow", false, "")
 	flags.BoolVar(&stars, "stars", false, "")
@@ -84,7 +84,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	flags.StringVar(&opts.lang, "lang", "auto", "")
 	flags.BoolVar(&opts.update, "update", false, "")
 	err := flags.Parse(args)
-	// 使い方とエラーも同じ言語で出せるよう、先に決めておく
+	// Resolve the language first so usage and parse errors use the same language.
 	text, known := languageOf(opts.lang, getenv)
 	opts.text = text
 	if err != nil {
@@ -228,7 +228,7 @@ func loop(
 				}
 				view = next
 			}
-			// 出力が詰まったりスリープから戻ったりしても、雨粒が飛ばないようにする
+			// Cap dt so stalled output or waking from sleep does not make drops jump.
 			elapsed := min(now.Sub(last), 100*time.Millisecond)
 			last = now
 			if !paused {
@@ -242,8 +242,8 @@ func loop(
 	}
 }
 
-// press はキーを押した後の天気を返す。星空では何も降らず風も雷もないので、強さの
-// ほかは変えられない。
+// press returns the updated weather after a key press. Under a starry sky
+// there is no precipitation, wind, or lightning, so only the level can change.
 func (w weather) press(k key) weather {
 	switch k {
 	case keyUp:

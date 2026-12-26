@@ -2,7 +2,7 @@ package main
 
 import "math/rand/v2"
 
-// buildCity は夜の街。遠くのビル、手前のビル、街灯と自動販売機。
+// buildCity builds a night cityscape with distant and foreground buildings, streetlights, and vending machines.
 func (t *scenery) buildCity(rng *rand.Rand) {
 	t.buildFar(rng)
 	t.buildNear(rng)
@@ -63,18 +63,18 @@ func (t *scenery) buildNear(rng *rand.Rand) {
 
 func (t *scenery) buildRoof(rng *rand.Rand, x, top, width int, wall rgb) {
 	switch rng.IntN(4) {
-	case 0: // アンテナ
+	case 0: // antenna
 		ax := x + 2 + rng.IntN(width-4)
 		t.fill(ax, top-5, 1, 5, wall)
 		t.fill(ax-1, top-3, 3, 1, wall)
 		t.beacons = append(t.beacons, [2]int{ax, top - 6})
-	case 1: // 給水塔
+	case 1: // water tower
 		tx := x + 1 + rng.IntN(width-6)
 		t.fill(tx, top-4, 5, 3, wall)
 		t.fill(tx, top-4, 5, 1, mix(wall, skyBands[5], 0.35))
 		t.fill(tx+1, top-1, 1, 1, wall)
 		t.fill(tx+3, top-1, 1, 1, wall)
-	case 2: // 塔屋
+	case 2: // penthouse
 		t.fill(x+width/2-2, top-2, 5, 2, wall)
 	}
 }
@@ -87,7 +87,7 @@ func (t *scenery) paintWindow(w window) {
 	t.fill(w.x, w.y, w.w, w.h, c)
 }
 
-// hangNeon は縦長のネオン看板を壁の左端に掛ける。
+// hangNeon hangs a vertical neon sign on the left edge of a wall.
 func (t *scenery) hangNeon(x, y int, c rgb) {
 	const width, height = 5, 11
 	t.fill(x-1, y, width, height, hex(0x0a0d1e))
@@ -99,7 +99,7 @@ func (t *scenery) hangNeon(x, y int, c rgb) {
 		t.paint(x-1, y+i, c)
 		t.paint(x-1+width-1, y+i, c)
 	}
-	// 読めない文字らしき形
+	// illegible glyph-like marks
 	for _, d := range [][2]int{{1, 2}, {2, 2}, {3, 2}, {2, 3}, {1, 5}, {3, 5}, {2, 6}, {1, 8}, {2, 8}, {3, 8}} {
 		t.paint(x-1+d[0], y+d[1], mix(c, hex(0xffffff), 0.3))
 	}
@@ -118,13 +118,13 @@ func (t *scenery) placeLights(rng *rand.Rand) {
 	}
 }
 
-// toggleWindow はどこか 1 つの窓の明かりを付け替える。
+// toggleWindow flips the light of one random window.
 func (t *scenery) toggleWindow(rng *rand.Rand) {
 	if len(t.windows) == 0 {
 		return
 	}
 	w := &t.windows[rng.IntN(len(t.windows))]
-	// 看板・街灯・自動販売機が重なっている窓は、上から塗ってしまうので触らない
+	// Skip windows covered by signs, lamps, or vending machines so we do not paint over them.
 	expected := windowOff
 	if w.lit {
 		expected = w.color
