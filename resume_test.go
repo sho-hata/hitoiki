@@ -13,7 +13,7 @@ import (
 	"github.com/sho-hata/osc7577"
 )
 
-// extractOSC7577 は端末出力から OSC 7577 のペイロード（"7577;" の後ろ）をすべて取り出す。
+// extractOSC7577 extracts every OSC 7577 payload (after "7577;") from stream.
 func extractOSC7577(stream []byte) [][]byte {
 	const (
 		prefix = "\x1b]7577;"
@@ -39,7 +39,7 @@ func extractOSC7577(stream []byte) [][]byte {
 func newTestStore(token osc7577.Token) *osc7577.Store {
 	return &osc7577.Store{
 		Parser: osc7577.Parser{Token: token},
-		// テストでは他プロセス検索に依存せずプロトコルのやり取りを検証する
+		// Skip OS process lookup in unit tests to focus on protocol behavior.
 		Lookup: func(int) (osc7577.Process, error) { return osc7577.Process{}, errors.ErrUnsupported },
 	}
 }
@@ -72,30 +72,30 @@ func TestResumeCommandRoundTrip(t *testing.T) {
 							}
 							cmd := resumeCommand("hitoiki", want)
 							if err := cmd.Validate(); err != nil {
-								t.Fatalf("不正なコマンド %+v: %v", cmd, err)
+								t.Fatalf("invalid command %+v: %v", cmd, err)
 							}
 							if cmd.Dir != "" {
-								t.Fatalf("Dir は空のはず: %q", cmd.Dir)
+								t.Fatalf("Dir should be empty: %q", cmd.Dir)
 							}
 							if len(cmd.Argv) > osc7577.MinArgs {
-								t.Fatalf("引数が多すぎる: %d", len(cmd.Argv))
+								t.Fatalf("too many args: %d", len(cmd.Argv))
 							}
 							seq, err := osc7577.Encode(osc7577.Report{PID: 1, Time: time.Now(), Command: &cmd}, token)
 							if err != nil {
-								t.Fatalf("Encode 失敗: %v", err)
+								t.Fatalf("Encode failed: %v", err)
 							}
 							if len(seq) > osc7577.MinSequence {
-								t.Fatalf("シーケンスが長すぎる: %d バイト", len(seq))
+								t.Fatalf("sequence too long: %d bytes", len(seq))
 							}
 
 							got, err := parseOptions(cmd.Argv[1:], noEnv)
 							if err != nil {
-								t.Fatalf("parseOptions(%q) 失敗: %v", cmd.Argv[1:], err)
+								t.Fatalf("parseOptions(%q) failed: %v", cmd.Argv[1:], err)
 							}
 							if got.place != want.place || got.weather != want.weather ||
 								got.fps != want.fps || got.seed != want.seed ||
 								got.color != want.color || got.lang != want.lang {
-								t.Fatalf("復元結果が一致しない:\n got  = %+v\n want = %+v\n argv = %q", got, want, cmd.Argv)
+								t.Fatalf("round-trip mismatch:\n got  = %+v\n want = %+v\n argv = %q", got, want, cmd.Argv)
 							}
 						}
 					}
@@ -122,13 +122,13 @@ func TestResumeProgram(t *testing.T) {
 		}
 	}
 	if got := resumeProgram("./hitoiki", failExec); !filepath.IsAbs(got) {
-		t.Errorf("executable 失敗時のフォールバックが絶対パスでない: %q", got)
+		t.Errorf("fallback when executable fails should be absolute: %q", got)
 	}
 	if got := resumeProgram("", failExec); got != "" {
-		t.Errorf("解決不能時は空のはず: %q", got)
+		t.Errorf("unresolvable program should be empty: %q", got)
 	}
 	if r := newResumer(new(bytes.Buffer), osc7577.NewToken(), "", failExec); r != nil {
-		t.Errorf("プログラム不明なら resumer は nil のはず")
+		t.Errorf("newResumer should return nil when program cannot be resolved")
 	}
 }
 
@@ -138,7 +138,7 @@ func TestNilResumerIsNoop(t *testing.T) {
 	r.clear()
 }
 
-// syncBuffer は loop の描画とテストからの読み取りを安全に共有するバッファ。
+// syncBuffer synchronizes writes from loop with reads from the test.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -161,7 +161,7 @@ func applyAllReports(t *testing.T, store *osc7577.Store, out []byte) int {
 	payloads := extractOSC7577(out)
 	for _, p := range payloads {
 		if err := store.Apply(p); err != nil {
-			t.Fatalf("Store.Apply(%q) 失敗: %v", p, err)
+			t.Fatalf("Store.Apply(%q) failed: %v", p, err)
 		}
 	}
 	return len(payloads)
@@ -174,27 +174,27 @@ func TestLoopReportsStateChangesAndSignals(t *testing.T) {
 		wantClear bool
 	}{
 		{
-			name:      "q で終了するとレコードが消える",
+			name:      "quit key clears record",
 			finish:    func(keys chan key, _ chan os.Signal) { keys <- keyQuit },
 			wantClear: true,
 		},
 		{
-			name:      "SIGINT で終了するとレコードが消える",
+			name:      "SIGINT clears record",
 			finish:    func(_ chan key, signals chan os.Signal) { signals <- os.Interrupt },
 			wantClear: true,
 		},
 		{
-			name:      "SIGTERM で終了してもレコードが残る",
+			name:      "SIGTERM keeps record",
 			finish:    func(_ chan key, signals chan os.Signal) { signals <- syscall.SIGTERM },
 			wantClear: false,
 		},
 		{
-			name:      "SIGHUP で終了してもレコードが残る",
+			name:      "SIGHUP keeps record",
 			finish:    func(_ chan key, signals chan os.Signal) { signals <- syscall.SIGHUP },
 			wantClear: false,
 		},
 		{
-			name:      "入力が閉じてもレコードが残る",
+			name:      "closed input keeps record",
 			finish:    func(keys chan key, _ chan os.Signal) { close(keys) },
 			wantClear: false,
 		},
@@ -233,57 +233,57 @@ func TestLoopReportsStateChangesAndSignals(t *testing.T) {
 				)
 			}()
 
-			// シーンを temple (4回移動: city -> paddy -> sea -> factory -> temple) に変え、
-			// 雪・強さ 5・風 -1・雷 ON に変更する
+			// Move scene to temple (city -> paddy -> sea -> factory -> temple) and
+			// switch to snow, level 5, wind -1, thunder ON.
 			for _, k := range []key{
 				keyPlace, keyPlace, keyPlace, keyPlace, // temple
 				keyKind,             // snow
-				keyUp, keyUp, keyUp, // level 5（3回目は変化なし）
+				keyUp, keyUp, keyUp, // level 5 (3rd press is a no-op)
 				keyLeft, keyLeft, // wind -1
 				keyThunder, // thunder ON
-				keyPause,   // 一時停止は再報告しない
-				keySummon,  // 召喚は再報告しない
+				keyPause,   // pause does not re-report
+				keySummon,  // summon does not re-report
 			} {
 				keys <- k
 			}
-			// SIGCONT 相当で再報告されることも確かめる
-			resumed <- syscall.SIGTERM // テスト用のダミーシグナル値
-			// 直前の処理が次の select に戻るのを同期させてから終了する
+			// Verify that regaining the terminal (SIGCONT) triggers a re-report.
+			resumed <- syscall.SIGTERM // dummy signal value for the test
+			// Synchronize so the previous event finishes before exiting.
 			keys <- keyPause
 			c.finish(keys, signals)
 
 			if err := <-done; err != nil {
-				t.Fatalf("loop 失敗: %v", err)
+				t.Fatalf("loop failed: %v", err)
 			}
 
 			count := applyAllReports(t, store, out.Bytes())
-			// 起動1 + place4 + kind1 + up2 + left2 + thunder1 + resumed1 = 12、
-			// clear ありなら +1 = 13。変化のなかった up / pause / summon では送らない
+			// initial(1) + place(4) + kind(1) + up(2) + left(2) + thunder(1) + resumed(1) = 12,
+			// plus 1 when cleared. Unchanged up / pause / summon do not report.
 			wantReports := 12
 			if c.wantClear {
 				wantReports++
 			}
 			if count != wantReports {
-				t.Errorf("報告回数 = %d、期待は %d", count, wantReports)
+				t.Errorf("report count = %d, want %d", count, wantReports)
 			}
 
 			records := store.Records()
 			if c.wantClear {
 				if len(records) != 0 {
-					t.Fatalf("終了後にレコードが残っている: %+v", records)
+					t.Fatalf("records remaining after clear: %+v", records)
 				}
 				return
 			}
 			if len(records) != 1 {
-				t.Fatalf("レコード数 = %d、期待は 1", len(records))
+				t.Fatalf("record count = %d, want 1", len(records))
 			}
 			restored, err := parseOptions(records[0].Argv[1:], func(string) string { return "" })
 			if err != nil {
-				t.Fatalf("復元コマンドの解析失敗 (%q): %v", records[0].Argv, err)
+				t.Fatalf("parseOptions(%q) failed: %v", records[0].Argv, err)
 			}
 			wantWeather := weather{kind: kindSnow, level: 5, wind: -1, thunder: true}
 			if restored.place != placeTemple || restored.weather != wantWeather || restored.seed != 4242 || restored.lang != "ja" {
-				t.Errorf("復元された設定 = %+v、期待は temple / %+v / seed=4242 / lang=ja", restored, wantWeather)
+				t.Errorf("restored = %+v, want temple / %+v / seed=4242 / lang=ja", restored, wantWeather)
 			}
 		})
 	}

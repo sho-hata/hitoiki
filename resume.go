@@ -8,8 +8,9 @@ import (
 	"github.com/sho-hata/osc7577"
 )
 
-// resumer は OSC 7577 を使って、今の設定で起動し直すコマンドを端末に伝える。
-// nil のときは何もしない（端末が OSC 7577 に対応していない場合）。
+// resumer reports the command that restores the current settings to the
+// terminal using OSC 7577. A nil resumer is a no-op (for terminals without
+// OSC 7577 support).
 type resumer struct {
 	reporter *osc7577.Reporter
 	program  string
@@ -40,8 +41,8 @@ func (r *resumer) clear() {
 	_ = r.reporter.Clear()
 }
 
-// resumeCommand は opts の状態を再現する起動コマンドを組み立てる。
-// 作業ディレクトリには依存しないので Dir は空のままにする。
+// resumeCommand builds the command that reproduces opts.
+// Dir is left empty because hitoiki does not depend on the working directory.
 func resumeCommand(program string, opts options) osc7577.Command {
 	argv := []string{
 		program,
@@ -70,9 +71,9 @@ func resumeCommand(program string, opts options) osc7577.Command {
 	return osc7577.Command{Argv: argv}
 }
 
-// resumeProgram は再起動に使うコマンド名または絶対パスを返す。
-// PATH から引ける名前や絶対パスならそのまま使い、相対パスなら実行ファイルの
-// 絶対パスに直す。
+// resumeProgram returns the command name or absolute path used for resuming.
+// Bare command names and absolute paths are kept as-is; relative paths are
+// resolved to the executable's absolute path.
 func resumeProgram(arg0 string, executable func() (string, error)) string {
 	if isValidProgram(arg0) {
 		return arg0
