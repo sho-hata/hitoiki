@@ -327,7 +327,7 @@ func TestRailsStayClearOfSnow(t *testing.T) {
 	rails := 0
 	for y := s.ground; y < s.h; y++ {
 		for x := range s.w {
-			swept := s.swept[y*s.w+x]
+			swept := s.floor.surfaceAt(x, y) == railSurface
 			if swept {
 				rails++
 			}

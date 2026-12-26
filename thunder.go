@@ -134,7 +134,11 @@ func (s *scene) flashFalloff(x int) float64 {
 
 // cloudFlash returns how brightly the clouds at column x are illuminated.
 func (s *scene) cloudFlash(x int) float64 {
-	return s.bolt.light() * (0.03 + 0.26*s.flashFalloff(x))
+	light := s.bolt.light()
+	if light == 0 {
+		return 0
+	}
+	return light * (0.03 + 0.26*s.flashFalloff(x))
 }
 
 // drawFlashOnLand subtly illuminates the foreground scenery and ground during a strike.

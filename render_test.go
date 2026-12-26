@@ -66,6 +66,13 @@ func (f *fakeTerminal) escape(params string, final byte) {
 		} else {
 			f.pen.bottom = c
 		}
+	case final == 'm' && len(n) == 3 && n[1] == 5:
+		c := rgb{r: uint8(n[2])}
+		if n[0] == 38 {
+			f.pen.top = c
+		} else {
+			f.pen.bottom = c
+		}
 	case final == 'm', final == 'J', strings.HasPrefix(params, "?2026"):
 	default:
 		f.t.Fatalf("unknown escape sequence: %q%c", params, final)
@@ -74,39 +81,45 @@ func (f *fakeTerminal) escape(params string, final byte) {
 
 func TestRendererMatchesCanvas(t *testing.T) {
 	const cols, rows = 60, 20
-	term := &fakeTerminal{t: t, cols: cols, cells: make([]cell, cols*rows)}
-	r := &renderer{out: term, trueColor: true}
-	r.resize(cols, rows)
-	s := newScene(cols, rows*2, placeCity, weather{level: 4, wind: 2}, 1)
-	// Ensure no artifacts remain as HUD text grows, shrinks, or swaps wide and narrow chars.
-	huds := []string{"", "↑↓ 嵐 5/5  ←→ 風 >>>", "雨 a雪", "a雨 雪", ""}
-	for i := range 100 {
-		s.update(testStep)
-		c := s.draw()
-		hud := huds[i/20]
-		if err := r.draw(c, hud); err != nil {
-			t.Fatal(err)
-		}
-		if term.row != rows-1 || term.col != cols-1 {
-			t.Fatalf("frame %d: cursor left at (%d, %d), want bottom-right", i, term.col, term.row)
-		}
-		var shown strings.Builder
-		for row := range rows {
-			for col := range cols {
-				got := term.cells[row*cols+col]
-				if row == rows-1 && got.char != 0 {
-					if got.char != wideTail {
-						shown.WriteRune(got.char)
+	for _, trueColor := range []bool{true, false} {
+		term := &fakeTerminal{t: t, cols: cols, cells: make([]cell, cols*rows)}
+		r := &renderer{out: term, trueColor: trueColor}
+		r.resize(cols, rows)
+		s := newScene(cols, rows*2, placeCity, weather{level: 4, wind: 2}, 1)
+		huds := []string{"", "↑↓ 嵐 5/5  ←→ 風 >>>", "雨 a雪", "a雨 雪", ""}
+		for i := range 100 {
+			s.update(testStep)
+			c := s.draw()
+			hud := huds[i/20]
+			if err := r.draw(c, hud); err != nil {
+				t.Fatal(err)
+			}
+			if term.row != rows-1 || term.col != cols-1 {
+				t.Fatalf("trueColor=%v frame %d: cursor left at (%d, %d), want bottom-right", trueColor, i, term.col, term.row)
+			}
+			var shown strings.Builder
+			for row := range rows {
+				for col := range cols {
+					got := term.cells[row*cols+col]
+					if row == rows-1 && got.char != 0 {
+						if got.char != wideTail {
+							shown.WriteRune(got.char)
+						}
+						continue
 					}
-					continue
-				}
-				if want := (cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}); got != want {
-					t.Fatalf("frame %d (%d, %d): got %v, want %v", i, col, row, got, want)
+					want := cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}
+					if !trueColor {
+						want.top = rgb{r: uint8(to256(want.top))}
+						want.bottom = rgb{r: uint8(to256(want.bottom))}
+					}
+					if got != want {
+						t.Fatalf("trueColor=%v frame %d (%d, %d): got %v, want %v", trueColor, i, col, row, got, want)
+					}
 				}
 			}
-		}
-		if want := strings.ReplaceAll(hud, " ", ""); shown.String() != want {
-			t.Fatalf("frame %d HUD text: got %q, want %q", i, shown.String(), want)
+			if want := strings.ReplaceAll(hud, " ", ""); shown.String() != want {
+				t.Fatalf("trueColor=%v frame %d HUD text: got %q, want %q", trueColor, i, shown.String(), want)
+			}
 		}
 	}
 }
@@ -225,6 +238,37 @@ func TestRendererWritesOnlyChanges(t *testing.T) {
 	out.Reset()
 	r.draw(c, "")
 	if n := strings.Count(out.String(), "▀"); n != 1 || !strings.Contains(out.String(), "\x1b[3;4H") {
+		t.Errorf("expected exactly 1 cell written: %q", out.String())
+	}
+}
+
+func TestRenderer256DiffsMappedColors(t *testing.T) {
+	var out bytes.Buffer
+	r := &renderer{out: &out, trueColor: false}
+	r.resize(4, 2)
+	c := newCanvas(4, 4)
+	a, b := rgb{10, 10, 10}, rgb{12, 12, 12}
+	if to256(a) != to256(b) {
+		t.Fatalf("expected same 256-color index for %v and %v", a, b)
+	}
+	c.set(1, 0, a)
+	c.set(1, 1, b)
+	r.draw(c, "")
+	if strings.Contains(out.String(), "▀") {
+		t.Errorf("expected solid space when top and bottom map to same 256-color: %q", out.String())
+	}
+
+	c.set(1, 0, b)
+	out.Reset()
+	r.draw(c, "")
+	if strings.ContainsAny(out.String(), " ▀") {
+		t.Errorf("wrote cells despite identical 256-color index: %q", out.String())
+	}
+
+	c.set(1, 0, rgb{255, 0, 0})
+	out.Reset()
+	r.draw(c, "")
+	if n := strings.Count(out.String(), "▀"); n != 1 || !strings.Contains(out.String(), "\x1b[1;2H") {
 		t.Errorf("expected exactly 1 cell written: %q", out.String())
 	}
 }

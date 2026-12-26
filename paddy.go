@@ -77,7 +77,7 @@ func (t *scenery) raiseMountains(rng *rand.Rand, height, scale float64, c rgb) {
 		// Higher peaks accumulate deeper snow.
 		for d := range int(rise * 0.35 * peak) {
 			fade := 1 - float64(d)/(rise*0.35*peak)
-			t.farSnow = append(t.farSnow, farSnow{x, top + d, dither(fade*0.6, 5, x, top+d)})
+			t.addFarSnow(x, top+d, dither(fade*0.6, 5, x, top+d))
 		}
 	}
 }

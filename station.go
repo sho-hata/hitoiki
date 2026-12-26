@@ -258,10 +258,7 @@ func (g yard) layRails(line track) {
 }
 
 func (g yard) layRail(x, y int, z float64) {
-	if g.floor.inside(x, y) {
-		g.setFloor(x, y, mix(rail, trackBed, clamp01(z/260-0.1)), 0.2, false)
-		g.swept[y*g.w+x] = true
-	}
+	g.floor.set(x, y, groundTile{color: mix(rail, trackBed, clamp01(z/260-0.1)), gloss: 0.2, surface: railSurface})
 }
 
 // prop is a 3D object in the station spanning [near, far], sliced and drawn back to front.
@@ -566,7 +563,7 @@ func (t *scenery) buildTown(rng *rand.Rand, low, high, lit float64, walls []rgb)
 		wall := walls[rng.IntN(len(walls))]
 		for px := x; px < x+width; px++ {
 			t.paintFar(px, top, wall)
-			t.farSnow = append(t.farSnow, farSnow{px, top, 0.7})
+			t.addFarSnow(px, top, 0.7)
 			for y := top + 2; y < t.ground-1 && px > x && px < x+width-1; y += 3 {
 				if (px-x)%2 == 1 && rng.Float64() < lit {
 					t.sky.set(px, y, windowsLit[rng.IntN(len(windowsLit))].scale(0.85))

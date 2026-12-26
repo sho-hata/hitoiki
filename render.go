@@ -11,6 +11,9 @@ const (
 	enterScreen = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J" // alt screen, hide cursor, disable wrap, clear
 	leaveScreen = "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l"
 
+	foregroundSGR = "\x1b[38;"
+	backgroundSGR = "\x1b[48;"
+
 	hudColumn = 1
 	hudInk    = 0.42 // text opacity (0 blends into background, 1 is full hudColor)
 )
@@ -29,6 +32,31 @@ const (
 	unknown  = -2 // cell contents on screen are unknown
 )
 
+type ink uint32
+
+const paletteInk ink = 1 << 24
+
+func trueColorInk(c rgb) ink { return ink(c.r)<<16 | ink(c.g)<<8 | ink(c.b) }
+
+func nearestPaletteInk(c rgb) ink { return paletteInk | ink(to256(c)) }
+
+type inkedCell struct {
+	top, bottom ink
+	char        rune
+}
+
+func (r *renderer) inked(c cell) inkedCell {
+	if r.trueColor {
+		return inkedCell{trueColorInk(c.top), trueColorInk(c.bottom), c.char}
+	}
+	top := nearestPaletteInk(c.top)
+	bottom := top
+	if c.bottom != c.top {
+		bottom = nearestPaletteInk(c.bottom)
+	}
+	return inkedCell{top, bottom, c.char}
+}
+
 // renderer draws a canvas to the terminal using two vertical pixels per cell,
 // emitting only cells that changed since the previous frame.
 type renderer struct {
@@ -36,35 +64,63 @@ type renderer struct {
 	trueColor bool
 
 	cols, rows int
-	prev       []cell
+	prev       []inkedCell
+	line       []cell
 	buf        []byte
 }
 
 func (r *renderer) resize(cols, rows int) {
 	r.cols, r.rows = cols, rows
-	r.prev = make([]cell, cols*rows)
+	r.prev = make([]inkedCell, cols*rows)
 	for i := range r.prev {
 		r.prev[i].char = unknown
 	}
+	r.line = make([]cell, cols)
 	r.buf = append(r.buf[:0], "\x1b[0m\x1b[2J"...)
 }
 
 // draw writes one frame. hud lines are overlaid so the last line sits on the bottom row.
 func (r *renderer) draw(c *canvas, hud ...string) error {
 	r.buf = append(r.buf, "\x1b[?2026h"...) // synchronized output to prevent flicker on supporting terminals
-	var pen cell
+	var pen inkedCell
 	penSet := false
+	direct := c.w == r.cols && c.h >= r.rows*2
 	for row := range r.rows {
-		line := make([]cell, r.cols)
-		for col := range line {
-			line[col] = cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}
-		}
+		hudLine := ""
 		if i := row - (r.rows - len(hud)); i >= 0 {
-			overlay(line, hud[i])
+			hudLine = hud[i]
+		}
+		var topRow, botRow []rgb
+		if direct {
+			topRow = c.px[row*2*c.w : row*2*c.w+r.cols]
+			botRow = c.px[(row*2+1)*c.w : (row*2+1)*c.w+r.cols]
+		}
+		if hudLine != "" {
+			if direct {
+				for col := range r.line {
+					r.line[col] = cell{top: topRow[col], bottom: botRow[col]}
+				}
+			} else {
+				for col := range r.line {
+					r.line[col] = cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}
+				}
+			}
+			overlay(r.line, hudLine)
 		}
 		cursor := -1
-		for col, now := range line {
-			i := row*r.cols + col
+		base := row * r.cols
+		for col := range r.cols {
+			var source cell
+			switch {
+			case hudLine != "":
+				source = r.line[col]
+			case direct:
+				source = cell{top: topRow[col], bottom: botRow[col]}
+			default:
+				source = cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}
+			}
+			now := r.inked(source)
+			i := base + col
 			if r.prev[i] == now {
 				continue
 			}
@@ -77,7 +133,7 @@ func (r *renderer) draw(c *canvas, hud ...string) error {
 				r.moveTo(row, col)
 			}
 			if !penSet || pen.bottom != now.bottom {
-				r.color(48, now.bottom)
+				r.buf = appendInk(r.buf, backgroundSGR, now.bottom)
 				pen.bottom = now.bottom
 			}
 			char := now.char
@@ -88,7 +144,7 @@ func (r *renderer) draw(c *canvas, hud ...string) error {
 				}
 			}
 			if !penSet || (char != ' ' && pen.top != now.top) {
-				r.color(38, now.top)
+				r.buf = appendInk(r.buf, foregroundSGR, now.top)
 				pen.top = now.top
 			}
 			penSet = true
@@ -139,35 +195,41 @@ func (r *renderer) moveTo(row, col int) {
 	r.buf = append(r.buf, 'H')
 }
 
-// color writes an SGR color escape; base is 38 (foreground) or 48 (background).
-func (r *renderer) color(base int64, c rgb) {
-	r.buf = append(r.buf, "\x1b["...)
-	r.buf = strconv.AppendInt(r.buf, base, 10)
-	if r.trueColor {
-		r.buf = append(r.buf, ";2;"...)
-		r.buf = strconv.AppendInt(r.buf, int64(c.r), 10)
-		r.buf = append(r.buf, ';')
-		r.buf = strconv.AppendInt(r.buf, int64(c.g), 10)
-		r.buf = append(r.buf, ';')
-		r.buf = strconv.AppendInt(r.buf, int64(c.b), 10)
+func appendInk(buf []byte, sgr string, k ink) []byte {
+	buf = append(buf, sgr...)
+	if k&paletteInk != 0 {
+		buf = append(buf, "5;"...)
+		buf = appendByte(buf, uint8(k))
 	} else {
-		r.buf = append(r.buf, ";5;"...)
-		r.buf = strconv.AppendInt(r.buf, int64(to256(c)), 10)
+		buf = append(buf, "2;"...)
+		buf = appendByte(buf, uint8(k>>16))
+		buf = append(buf, ';')
+		buf = appendByte(buf, uint8(k>>8))
+		buf = append(buf, ';')
+		buf = appendByte(buf, uint8(k))
 	}
-	r.buf = append(r.buf, 'm')
+	return append(buf, 'm')
 }
+
+func appendByte(buf []byte, v uint8) []byte {
+	if v >= 100 {
+		buf = append(buf, '0'+v/100)
+	}
+	if v >= 10 {
+		buf = append(buf, '0'+(v/10)%10)
+	}
+	return append(buf, '0'+v%10)
+}
+
+var cubeLevels = [6]int{0, 95, 135, 175, 215, 255}
 
 // to256 picks the closest color in the xterm 256-color 6x6x6 cube and grayscale ramp.
 func to256(c rgb) int {
-	levels := [6]int{0, 95, 135, 175, 215, 255}
 	nearest := func(v uint8) int {
-		best := 0
-		for i, level := range levels {
-			if abs(level-int(v)) < abs(levels[best]-int(v)) {
-				best = i
-			}
+		if v < 48 {
+			return 0
 		}
-		return best
+		return max(1, (int(v)-36)/40)
 	}
 	distance := func(r, g, b int) int {
 		dr, dg, db := r-int(c.r), g-int(c.g), b-int(c.b)
@@ -176,7 +238,7 @@ func to256(c rgb) int {
 	ri, gi, bi := nearest(c.r), nearest(c.g), nearest(c.b)
 	gray := max(0, min(23, ((int(c.r)+int(c.g)+int(c.b))/3-3)/10))
 	level := 8 + gray*10
-	if distance(level, level, level) < distance(levels[ri], levels[gi], levels[bi]) {
+	if distance(level, level, level) < distance(cubeLevels[ri], cubeLevels[gi], cubeLevels[bi]) {
 		return 232 + gray
 	}
 	return 16 + 36*ri + 6*gi + bi

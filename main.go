@@ -174,6 +174,8 @@ func loop(
 	screen := &renderer{out: out, trueColor: opts.trueColor}
 	var view *scene
 	paused, newer := false, ""
+	hud, notice := "", ""
+	hudDirty, frameDirty := true, true
 	last := time.Now()
 	for {
 		select {
@@ -208,7 +210,9 @@ func loop(
 			if opts.place != beforePlace || opts.weather != beforeWeather {
 				resume.report(opts)
 			}
+			hudDirty, frameDirty = true, true
 		case newer = <-newerFound:
+			hudDirty, frameDirty = true, true
 		case now := <-ticker.C:
 			cols, rows, err := size()
 			if err != nil {
@@ -220,6 +224,7 @@ func loop(
 			resized := cols != screen.cols || rows != screen.rows
 			if resized {
 				screen.resize(cols, rows)
+				hudDirty, frameDirty = true, true
 			}
 			if view == nil || resized || view.place != opts.place {
 				next := newScene(cols, rows*2, opts.place, opts.weather, opts.seed)
@@ -227,15 +232,25 @@ func loop(
 					next.inherit(view)
 				}
 				view = next
+				frameDirty = true
 			}
 			// Cap dt so stalled output or waking from sleep does not make drops jump.
 			elapsed := min(now.Sub(last), 100*time.Millisecond)
 			last = now
 			if !paused {
 				view.update(elapsed.Seconds())
+				frameDirty = true
 			}
-			hud := opts.text.hudText(opts.place, opts.weather, paused, cols)
-			if err := screen.draw(view.draw(), updateText(newer, cols), hud); err != nil {
+			if !frameDirty {
+				continue
+			}
+			if hudDirty {
+				notice = updateText(newer, cols)
+				hud = opts.text.hudText(opts.place, opts.weather, paused, cols)
+				hudDirty = false
+			}
+			frameDirty = false
+			if err := screen.draw(view.draw(), notice, hud); err != nil {
 				return err
 			}
 		}

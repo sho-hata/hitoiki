@@ -103,6 +103,7 @@ func (u *updater) newer() (string, error) {
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+	defer client.CloseIdleConnections()
 	response, err := client.Head(u.releases + "/latest")
 	if err != nil {
 		return "", err

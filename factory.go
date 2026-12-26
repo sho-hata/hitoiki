@@ -44,7 +44,7 @@ func (t *scenery) buildFarPlants(rng *rand.Rand) {
 		top := t.ground - int(float64(t.ground)*(0.16+0.24*rng.Float64()))
 		for px := x; px < x+width; px++ {
 			t.paintFar(px, top, farWall)
-			t.farSnow = append(t.farSnow, farSnow{px, top, 0.25})
+			t.addFarSnow(px, top, 0.25)
 			if rng.Float64() < 0.25 {
 				t.sky.set(px, top+1+rng.IntN(max(1, t.ground-top-1)), farWindow)
 			}

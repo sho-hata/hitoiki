@@ -57,27 +57,25 @@ type scenery struct {
 	w, h   int
 	ground int // top row of the ground
 
-	sky     *canvas // sky and distant scenery
+	sky     *canvas
 	near    *canvas // foreground buildings and structures
 	solid   []bool  // opaque pixels in near
 	glow    *canvas // additive light cast around light sources
 	windows []window
 	beacons [][2]int // blinking red warning lights
 
-	floor     *canvas   // snow-free ground color
-	gloss     []float64 // how strongly the ground reflects the scene above it
-	puddle    []bool    // water surfaces where ripples form and snow resists settling
-	mirror    float64   // sky rows stepped upward per ground row in reflections
-	openWater bool      // open sea: always wavy, never accumulates snow
-	swept     []bool    // surfaces kept clear of snow (rails)
+	floor     groundGrid
+	mirror    float64 // sky rows stepped upward per ground row in reflections
+	openWater bool    // open sea: always wavy, never accumulates snow
 
-	drifts  []drift // foreground surfaces where snow accumulates
-	farSnow []farSnow
-	topSnow []float64 // snow opacity on top-facing foreground surfaces in near
+	drifts          []drift
+	farSnow         []farSnow
+	topSnow         []topSnow
+	unpackedTopSnow []float32
 
 	skyline      []int // highest distant-scenery row per column
 	stars        []star
-	milky        []float64 // Milky Way intensity
+	milky        []milkyPixel
 	moonX, moonY int
 
 	chimneys   [][2]int // smoking chimney tips
@@ -89,18 +87,17 @@ type scenery struct {
 }
 
 func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
+	ground := h - max(1, int(float64(h)*groundShare[place]))
 	t := &scenery{
-		place: place, w: w, h: h,
-		ground:  h - max(1, int(float64(h)*groundShare[place])),
-		sky:     newCanvas(w, h),
+		place:   place,
+		w:       w,
+		h:       h,
+		ground:  ground,
+		sky:     newCanvas(w, ground),
 		near:    newCanvas(w, h),
 		solid:   make([]bool, w*h),
 		glow:    newCanvas(w, h),
-		floor:   newCanvas(w, h),
-		gloss:   make([]float64, w*h),
-		puddle:  make([]bool, w*h),
-		swept:   make([]bool, w*h),
-		topSnow: make([]float64, w*h),
+		floor:   newGroundGrid(w, ground, h),
 		mirror:  1.7,
 		skyline: make([]int, w),
 	}
@@ -122,6 +119,7 @@ func newScenery(place placeKind, w, h int, rng *rand.Rand) *scenery {
 	case placeStation:
 		t.buildStation(rng)
 	}
+	t.packTopSnow()
 	t.findDrifts()
 	t.placeStars(rng)
 	return t
@@ -139,10 +137,16 @@ func (t *scenery) paintFar(x, top int, c rgb) {
 	}
 }
 
+func (t *scenery) addFarSnow(x, y int, amount float64) {
+	if amount > 0 && t.sky.inside(x, y) {
+		t.farSnow = append(t.farSnow, farSnow{x: int32(x), y: int32(y), amount: float32(amount)})
+	}
+}
+
 func (t *scenery) paintSky() {
 	last := len(skyBands) - 1
-	for y := range t.h {
-		v := math.Min(1, float64(y)/float64(max(1, t.ground))) * float64(last)
+	for y := range t.ground {
+		v := min(1.0, float64(y)/float64(max(1, t.ground))) * float64(last)
 		for x := range t.w {
 			t.sky.set(x, y, skyBands[min(last, int(v+bayer(x, y)))])
 		}
@@ -151,9 +155,12 @@ func (t *scenery) paintSky() {
 
 func (t *scenery) paint(x, y int, c rgb) {
 	if t.near.inside(x, y) {
-		t.near.set(x, y, c)
-		t.solid[y*t.w+x] = true
-		t.topSnow[y*t.w+x] = 0
+		i := y*t.w + x
+		t.near.px[i] = c
+		t.solid[i] = true
+		if t.unpackedTopSnow != nil {
+			t.unpackedTopSnow[i] = 0
+		}
 	}
 }
 
@@ -161,8 +168,20 @@ func (t *scenery) paint(x, y int, c rgb) {
 func (t *scenery) paintTop(x, y int, c rgb, amount float64) {
 	if t.near.inside(x, y) {
 		t.paint(x, y, c)
-		t.topSnow[y*t.w+x] = amount
+		if t.unpackedTopSnow == nil {
+			t.unpackedTopSnow = make([]float32, t.w*t.h)
+		}
+		t.unpackedTopSnow[y*t.w+x] = float32(amount)
 	}
+}
+
+func (t *scenery) packTopSnow() {
+	for i, amount := range t.unpackedTopSnow {
+		if amount > 0 {
+			t.topSnow = append(t.topSnow, topSnow{index: int32(i), amount: amount})
+		}
+	}
+	t.unpackedTopSnow = nil
 }
 
 func (t *scenery) fill(x, y, w, h int, c rgb) {
@@ -239,10 +258,11 @@ func (t *scenery) layAsphalt(rng *rand.Rand) {
 }
 
 func (t *scenery) setFloor(x, y int, c rgb, gloss float64, water bool) {
-	if t.floor.inside(x, y) {
-		i := y*t.w + x
-		t.floor.px[i], t.gloss[i], t.puddle[i] = c, gloss, water
+	surface := drySurface
+	if water {
+		surface = waterSurface
 	}
+	t.floor.set(x, y, groundTile{color: c, gloss: float32(gloss), surface: surface})
 }
 
 func (t *scenery) placePuddles(rng *rand.Rand) {
@@ -253,7 +273,7 @@ func (t *scenery) placePuddles(rng *rand.Rand) {
 		for y := max(t.ground+2, cy-int(ry)-1); y < min(t.h, cy+int(ry)+2); y++ {
 			for x := max(0, cx-int(rx)-1); x < min(t.w, cx+int(rx)+2); x++ {
 				if math.Hypot(float64(x-cx)/rx, float64(y-cy)/ry) <= 1 {
-					t.puddle[y*t.w+x], t.gloss[y*t.w+x] = true, 0.62
+					t.floor.floodAt(x, y, 0.62)
 				}
 			}
 		}
@@ -261,5 +281,5 @@ func (t *scenery) placePuddles(rng *rand.Rand) {
 }
 
 func (t *scenery) isPuddle(x, y int) bool {
-	return x >= 0 && x < t.w && y >= 0 && y < t.h && t.puddle[y*t.w+x]
+	return t.floor.surfaceAt(x, y) == waterSurface
 }

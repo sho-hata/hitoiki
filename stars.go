@@ -20,6 +20,13 @@ type star struct {
 	phase, pace float64 // twinkle phase offset and speed
 }
 
+const milkyLevels = 5
+
+type milkyPixel struct {
+	index int32
+	level uint8
+}
+
 // meteor represents a shooting star.
 type meteor struct {
 	x, y, vx, vy float64
@@ -63,15 +70,19 @@ func (t *scenery) placeStars(rng *rand.Rand) {
 	}
 
 	// The Milky Way is a patchy band slanting across the sky.
-	t.milky = make([]float64, t.w*t.ground)
 	middle, lean := float64(t.w)*(0.25+0.5*rng.Float64()), 0.9+rng.Float64()*0.7
 	width := 5 + float64(t.w)*0.07
 	for y := range t.ground {
 		for x := range t.w {
+			if y >= t.skyline[x] {
+				continue
+			}
 			across := (float64(x) - middle + (float64(y)-float64(t.ground)*0.4)*lean) / width
 			patchy := 0.65 + 0.35*math.Sin(float64(x)*0.23+float64(y)*0.41)*math.Sin(float64(x)*0.11-float64(y)*0.3)
 			v := math.Exp(-across*across) * patchy * (1 - 0.7*float64(y)/float64(t.ground))
-			t.milky[y*t.w+x] = dither(v, 5, x, y)
+			if level := int(math.Floor(v*milkyLevels + bayer(x, y))); level > 0 {
+				t.milky = append(t.milky, milkyPixel{index: int32(y*t.w + x), level: uint8(min(milkyLevels, level))})
+			}
 		}
 	}
 }
@@ -129,10 +140,12 @@ func (s *scene) drawStars() {
 	if s.clear == 0 {
 		return
 	}
-	for i, v := range s.milky {
-		if v > 0 {
-			s.blendSky(i%s.w, i/s.w, milkyWay, v*0.28)
-		}
+	var milkyAlpha [milkyLevels + 1]float64
+	for l := range milkyAlpha {
+		milkyAlpha[l] = float64(l) / milkyLevels * 0.28 * s.clear
+	}
+	for _, p := range s.milky {
+		s.out.px[p.index] = mix(s.out.px[p.index], milkyWay, milkyAlpha[p.level])
 	}
 	for _, p := range s.stars {
 		twinkle := 0.5 + 0.5*math.Sin(s.time*p.pace+p.phase)

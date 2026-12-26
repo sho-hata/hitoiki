@@ -16,7 +16,7 @@ func (t *scenery) buildFar(rng *rand.Rand) {
 		height := int(float64(t.ground) * (0.4 + 0.35*rng.Float64()))
 		top := t.ground - height
 		for px := x; px < x+width; px++ {
-			t.farSnow = append(t.farSnow, farSnow{px, top, 0.25})
+			t.addFarSnow(px, top, 0.25)
 			t.paintFar(px, top, farWall)
 		}
 		for y := top + 2; y < t.ground-2; y += 3 {

@@ -74,7 +74,7 @@ func (t *scenery) raiseIsland(rng *rand.Rand) {
 		}
 		x, top := center+dx, t.ground-int(rise)
 		t.paintFar(x, top, farWall)
-		t.farSnow = append(t.farSnow, farSnow{x, top, 0.4})
+		t.addFarSnow(x, top, 0.4)
 		if rng.Float64() < 0.1 {
 			t.sky.set(x, t.ground-1-rng.IntN(2), windowsLit[0])
 		}
@@ -172,20 +172,40 @@ func (s *scene) drawBoats() {
 	}
 }
 
-// drawWave overlays wave crests and moonlit glints onto one sea pixel.
-func (s *scene) drawWave(x, y int, ripple float64) {
+type waveRow struct {
+	invScale    float64
+	phaseA      float64
+	phaseB      float64
+	crestAlpha  float64
+	moonGlint   bool
+	glintCenter float64
+	glintHalf   float64
+	glintAlpha  float64
+}
+
+func (s *scene) newWaveRow(y int, ripple float64) waveRow {
 	down := float64(y - s.ground)
-	u := float64(x) / (1 + down*0.12) // larger waves closer to the foreground
-	if math.Sin(u*0.9+ripple*1.6+down*2.1)+math.Sin(u*0.48-ripple*1.1+down*4.7) > 1.4 {
-		s.out.blend(x, y, seaCrest, 0.14+0.16*clamp01(down/12))
+	w := waveRow{
+		invScale:   1 / (1 + down*0.12),
+		phaseA:     ripple*1.6 + down*2.1,
+		phaseB:     -ripple*1.1 + down*4.7,
+		crestAlpha: 0.14 + 0.16*clamp01(down/12),
 	}
-	if s.clear == 0 || math.Sin(down*3.7+ripple*1.4) > 0.45 {
-		return
+	if s.clear > 0 && math.Sin(down*3.7+ripple*1.4) <= 0.45 {
+		w.moonGlint = true
+		w.glintCenter = float64(s.moonX+len(moon)/2) + math.Sin(down*2.4+ripple*2)*(0.8+down*0.12)
+		w.glintHalf = 1 + down*0.2*(0.3+0.7*math.Abs(math.Sin(down*1.7+ripple*1.3)))
+		w.glintAlpha = (0.36 - 0.14*clamp01(down/25)) * s.clear
 	}
-	// Under the moon, draw short horizontal glints with varying width and offset per row.
-	center := float64(s.moonX+len(moon)/2) + math.Sin(down*2.4+ripple*2)*(0.8+down*0.12)
-	half := 1 + down*0.2*(0.3+0.7*math.Abs(math.Sin(down*1.7+ripple*1.3)))
-	if math.Abs(float64(x)-center) < half {
-		s.out.blend(x, y, spritePalette['m'], (0.36-0.14*clamp01(down/25))*s.clear)
+	return w
+}
+
+func (s *scene) drawWave(x, y int, w waveRow) {
+	u := float64(x) * w.invScale
+	if math.Sin(u*0.9+w.phaseA)+math.Sin(u*0.48+w.phaseB) > 1.4 {
+		s.out.blend(x, y, seaCrest, w.crestAlpha)
+	}
+	if w.moonGlint && math.Abs(float64(x)-w.glintCenter) < w.glintHalf {
+		s.out.blend(x, y, spritePalette['m'], w.glintAlpha)
 	}
 }

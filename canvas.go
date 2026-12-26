@@ -6,19 +6,38 @@ type rgb struct{ r, g, b uint8 }
 
 func hex(v uint32) rgb { return rgb{uint8(v >> 16), uint8(v >> 8), uint8(v)} }
 
-func clamp01(t float64) float64 { return math.Max(0, math.Min(1, t)) }
+func clamp01(t float64) float64 {
+	if t < 0 {
+		return 0
+	}
+	if t > 1 {
+		return 1
+	}
+	return t
+}
 
 // mix blends from a toward b by t (0..1).
 func mix(a, b rgb, t float64) rgb {
-	t = clamp01(t)
-	ch := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + (float64(y)-float64(x))*t)) }
-	return rgb{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b)}
+	if t <= 0 || a == b {
+		return a
+	}
+	if t >= 1 {
+		return b
+	}
+	return rgb{
+		uint8(math.Round(float64(a.r) + (float64(b.r)-float64(a.r))*t)),
+		uint8(math.Round(float64(a.g) + (float64(b.g)-float64(a.g))*t)),
+		uint8(math.Round(float64(a.b) + (float64(b.b)-float64(a.b))*t)),
+	}
 }
 
 // add performs additive light blending, saturating at white.
 func add(a, b rgb) rgb {
-	ch := func(x, y uint8) uint8 { return uint8(min(255, int(x)+int(y))) }
-	return rgb{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b)}
+	return rgb{
+		uint8(min(255, int(a.r)+int(b.r))),
+		uint8(min(255, int(a.g)+int(b.g))),
+		uint8(min(255, int(a.b)+int(b.b))),
+	}
 }
 
 func (c rgb) scale(t float64) rgb { return mix(rgb{}, c, t) }
@@ -59,11 +78,17 @@ func (c *canvas) blend(x, y int, v rgb, t float64) {
 	}
 }
 
+var bayerTable = [4][4]float64{
+	{0.5 / 16, 8.5 / 16, 2.5 / 16, 10.5 / 16},
+	{12.5 / 16, 4.5 / 16, 14.5 / 16, 6.5 / 16},
+	{3.5 / 16, 11.5 / 16, 1.5 / 16, 9.5 / 16},
+	{15.5 / 16, 7.5 / 16, 13.5 / 16, 5.5 / 16},
+}
+
 // bayer returns an ordered-dither threshold in 0..1, breaking up color
 // bands into checkerboard patterns for low-color pixel-art gradients.
 func bayer(x, y int) float64 {
-	m := [4][4]float64{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
-	return (m[y&3][x&3] + 0.5) / 16
+	return bayerTable[y&3][x&3]
 }
 
 // dither quantizes v (0..1) into steps levels using Bayer dithering.

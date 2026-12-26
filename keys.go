@@ -46,7 +46,6 @@ func parseKeys(input []byte) []key {
 }
 
 func parseKey(input []byte) (key, int) {
-	arrows := map[byte]key{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft}
 	if input[0] == 0x1b {
 		if len(input) == 1 {
 			return keyQuit, 1 // bare Esc
@@ -57,7 +56,17 @@ func parseKey(input []byte) (key, int) {
 		// Skip to the final byte; modified arrow keys (e.g. \x1b[1;2A) are treated as plain arrows.
 		for i := 2; i < len(input); i++ {
 			if input[i] >= 0x40 && input[i] <= 0x7e {
-				return arrows[input[i]], i + 1
+				switch input[i] {
+				case 'A':
+					return keyUp, i + 1
+				case 'B':
+					return keyDown, i + 1
+				case 'C':
+					return keyRight, i + 1
+				case 'D':
+					return keyLeft, i + 1
+				}
+				return keyNone, i + 1
 			}
 		}
 		return keyNone, len(input)

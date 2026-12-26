@@ -49,7 +49,7 @@ type drop struct {
 }
 
 // length returns the streak length of a raindrop.
-func (d drop) length() int { return 3 + int(3*math.Max(0, d.depth)) }
+func (d drop) length() int { return 3 + int(3*max(0, d.depth)) }
 
 type splash struct {
 	x, y   int
@@ -112,7 +112,9 @@ func newScene(w, h int, place placeKind, now weather, seed uint64) *scene {
 	if s.stormy() {
 		s.gloom = 1
 	}
-	for range s.targetDrops() {
+	target := s.targetDrops()
+	s.drops = make([]drop, 0, target)
+	for range target {
 		d := s.newDrop()
 		d.y = s.rng.Float64() * float64(d.floor)
 		s.drops = append(s.drops, d)
@@ -185,7 +187,7 @@ func (s *scene) newDrop() drop {
 
 func (s *scene) update(dt float64) {
 	s.time += dt
-	s.slant += (windSlant(s.wind) - s.slant) * math.Min(1, dt*2.5)
+	s.slant += (windSlant(s.wind) - s.slant) * min(1, dt*2.5)
 
 	if s.time >= s.nextWindow {
 		s.toggleWindow(s.rng)
@@ -259,6 +261,9 @@ func (s *scene) land(d drop) bool {
 }
 
 func wrap(v, size float64) float64 {
+	if v >= 0 && v < size {
+		return v
+	}
 	if v = math.Mod(v, size); v < 0 {
 		v += size
 	}
@@ -278,8 +283,9 @@ var nightTone = func() (tone [256]uint8) {
 func (s *scene) draw() *canvas {
 	copy(s.out.px, s.sky.px)
 	if s.chill > 0 || s.gloom > 0 {
+		chill, gloom := s.chill*0.3, s.gloom*0.4
 		for i := range s.w * s.ground {
-			s.out.px[i] = mix(mix(s.out.px[i], snowSky, s.chill*0.3), gloomySky, s.gloom*0.4)
+			s.out.px[i] = mix(mix(s.out.px[i], snowSky, chill), gloomySky, gloom)
 		}
 	}
 	if s.cover > 0 {
@@ -314,23 +320,37 @@ func (s *scene) draw() *canvas {
 }
 
 func (s *scene) drawClouds() {
+	baseEdge := float64(s.h)*0.11 + s.gloom*float64(s.h)*0.05 - s.clear*(float64(s.h)*0.2+10)
+	if baseEdge+5.6+3 <= 0 {
+		return
+	}
+	dark := mix(cloudDark, snowSky, s.chill*0.35)
+	light := mix(cloudLight, snowSky, s.chill*0.35)
+	flashing := s.bolt.light() > 0
 	for x := range s.w {
 		u := float64(x) + s.time*2.2
 		// Sum waves of different periods for a billowing cloud bottom.
-		edge := float64(s.h)*0.11 + 2.6*math.Sin(u*0.07) + 1.9*math.Abs(math.Sin(u*0.19+1)) + 1.1*math.Sin(u*0.43)
-		edge += s.gloom * float64(s.h) * 0.05     // thunderclouds hang low
-		edge -= s.clear * (float64(s.h)*0.2 + 10) // clouds recede upward as the sky clears
-		lit := s.cloudFlash(x)
-		for y := range min(s.ground, max(0, int(edge)+3)) {
-			c := cloudDark
+		edge := baseEdge + 2.6*math.Sin(u*0.07) + 1.9*math.Abs(math.Sin(u*0.19+1)) + 1.1*math.Sin(u*0.43)
+		top := min(s.ground, max(0, int(edge)+3))
+		if top == 0 {
+			continue
+		}
+		lit := 0.0
+		if flashing {
+			lit = s.cloudFlash(x)
+		}
+		for y := range top {
+			c := dark
 			if float64(y) > edge-2 {
-				c = cloudLight
+				c = light
 			}
 			if float64(y) > edge && bayer(x, y) > 0.5 {
 				continue
 			}
-			c = mix(c, snowSky, s.chill*0.35)
-			s.out.set(x, y, mix(c, flashSky, dither(lit, 16, x, y)))
+			if flashing {
+				c = mix(c, flashSky, dither(lit, 16, x, y))
+			}
+			s.out.px[y*s.w+x] = c
 		}
 	}
 }
@@ -349,8 +369,10 @@ func (s *scene) drawNear() {
 			s.out.set(b[0], b[1], hex(0xa84848))
 		}
 	}
-	for i := range s.w * s.ground {
-		s.out.px[i] = add(s.out.px[i], s.glow.px[i])
+	for i, g := range s.glow.px[:s.w*s.ground] {
+		if g != (rgb{}) {
+			s.out.px[i] = add(s.out.px[i], g)
+		}
 	}
 }
 
@@ -360,21 +382,35 @@ func (s *scene) drawGround() {
 	ripple := math.Floor(s.swell*7) / 7 // step animation for a pixel-art wobble
 	for y := s.ground; y < s.h; y++ {
 		down := y - s.ground
-		source := s.ground - 1 - int(float64(down)*s.mirror)
+		source := max(0, s.ground-1-int(float64(down)*s.mirror))
 		sway := int(math.Round(math.Sin(float64(y)*1.9+ripple*3.1) * (0.6 + float64(down)*0.09)))
+		var wave waveRow
+		if s.openWater {
+			wave = s.newWaveRow(y, ripple)
+		}
+		srcRow := s.out.px[source*s.w : (source+1)*s.w]
+		floorRow := s.floor.row(y)
 		for x := range s.w {
 			i := y*s.w + x
 			if s.solid[i] { // objects standing on the ground (e.g. lamp bases) are already drawn by drawNear
 				continue
 			}
 			if c, ok := s.snowOnGround(x, y); ok {
-				s.out.px[i] = add(c, s.glow.px[i].scale(0.8))
+				if g := s.glow.px[i]; g != (rgb{}) {
+					c = add(c, g.scale(0.8))
+				}
+				s.out.px[i] = c
 				continue
 			}
-			mirrored := s.out.at(max(0, min(s.w-1, x+sway)), max(0, source))
-			s.out.px[i] = add(mix(s.floor.px[i], mirrored, s.gloss[i]), s.glow.px[i].scale(0.6))
+			tile := floorRow[x]
+			mirrored := srcRow[max(0, min(s.w-1, x+sway))]
+			c := mix(tile.color, mirrored, float64(tile.gloss))
+			if g := s.glow.px[i]; g != (rgb{}) {
+				c = add(c, g.scale(0.6))
+			}
+			s.out.px[i] = c
 			if s.openWater {
-				s.drawWave(x, y, ripple)
+				s.drawWave(x, y, wave)
 			}
 		}
 	}
@@ -400,7 +436,10 @@ func (s *scene) drawDrop(d drop) {
 			a *= 0.5 // fade the tail
 		}
 		// Drops passing through light glow brighter.
-		s.out.blend(x, y, color, math.Min(0.95, a+s.glow.at(x, y).luma()*1.3))
+		if g := s.glow.at(x, y); g != (rgb{}) {
+			a = min(0.95, a+g.luma()*1.3)
+		}
+		s.out.blend(x, y, color, a)
 	}
 }
 

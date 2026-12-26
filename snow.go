@@ -31,8 +31,13 @@ type drift struct {
 
 // farSnow is snow on distant scenery; amount is its opacity at full cover.
 type farSnow struct {
-	x, y   int
-	amount float64
+	x, y   int32
+	amount float32
+}
+
+type topSnow struct {
+	index  int32
+	amount float32
 }
 
 // addDrifts creates snow-drift sites along width pixels starting at (x, y),
@@ -89,16 +94,14 @@ func (s *scene) updateCover(dt float64) {
 
 func approach(v, target, step float64) float64 {
 	if v < target {
-		return math.Min(target, v+step)
+		return min(target, v+step)
 	}
-	return math.Max(target, v-step)
+	return max(target, v-step)
 }
 
 func (s *scene) drawSnowOnNear() {
-	for i, amount := range s.topSnow {
-		if amount > 0 {
-			s.out.px[i] = mix(s.out.px[i], snowTop, s.cover*amount)
-		}
+	for _, p := range s.topSnow {
+		s.out.px[p.index] = mix(s.out.px[p.index], snowTop, s.cover*float64(p.amount))
 	}
 	for _, d := range s.drifts {
 		height := int(s.cover*float64(d.max) + 0.3 + 0.4*snowNoise(d.x*3, d.y))
@@ -118,18 +121,22 @@ func (s *scene) drawSnowOnNear() {
 
 func (s *scene) drawFarSnow() {
 	for _, p := range s.farSnow {
-		s.out.blend(p.x, p.y, snowShade, s.cover*p.amount)
+		s.out.blend(int(p.x), int(p.y), snowShade, s.cover*float64(p.amount))
 	}
 }
 
 // snowOnGround returns the color of snow settled at (x, y), or false if uncovered.
 func (s *scene) snowOnGround(x, y int) (rgb, bool) {
-	if s.openWater || s.swept[y*s.w+x] {
+	if s.cover < 0.08 || s.openWater {
 		return rgb{}, false
 	}
-	noise := snowNoise(x, y)
+	i, ok := s.floor.index(x, y)
+	if !ok || s.floor.tiles[i].surface == railSurface {
+		return rgb{}, false
+	}
+	noise := float64(s.floor.snowNoise()[i])
 	needed := 0.08 + noise*0.6
-	if s.isPuddle(x, y) {
+	if s.floor.tiles[i].surface == waterSurface {
 		needed += 0.22 // puddles stay uncovered longest
 	}
 	if s.cover < needed {
@@ -161,8 +168,11 @@ func (s *scene) drawFlake(d drop) {
 	}
 	for dy := range size {
 		for dx := range size {
-			light := s.glow.at(x+dx, y-dy).luma()
-			s.out.blend(x+dx, y-dy, color, math.Min(0.95, alpha+light))
+			a := alpha
+			if g := s.glow.at(x+dx, y-dy); g != (rgb{}) {
+				a = min(0.95, a+g.luma())
+			}
+			s.out.blend(x+dx, y-dy, color, a)
 		}
 	}
 }
