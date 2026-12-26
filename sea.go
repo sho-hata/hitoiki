@@ -28,13 +28,13 @@ var boat = sprite{
 	"..bbbbbbbbbbb..",
 }
 
-// buildSea は、灯台のある岬から見た海。沖に島といさり火が見える。
+// buildSea builds the sea viewed from a lighthouse headland, with offshore islands and fishing lights.
 func (t *scenery) buildSea(rng *rand.Rand) {
 	t.openWater = true
 	for range 1 + t.w/70 {
 		t.raiseIsland(rng)
 	}
-	left := rng.IntN(2) == 0 // 岬のある側
+	left := rng.IntN(2) == 0 // side where the headland sits
 	for range 2 + t.w/80 {
 		x := int(float64(t.w) * (0.46 + 0.52*rng.Float64()))
 		if !left {
@@ -81,11 +81,11 @@ func (t *scenery) raiseIsland(rng *rand.Rand) {
 	}
 }
 
-// buildHeadland は画面の端の岬に灯台を建て、その先に防波堤を延ばす。
+// buildHeadland builds a headland with a lighthouse at one edge and a breakwater extending from it.
 func (t *scenery) buildHeadland(rng *rand.Rand, left bool) {
 	width := max(12, min(52, t.w/4))
 	height := float64(max(3, t.ground/7))
-	place := func(i int) int { // 端から i ピクセル目の x
+	place := func(i int) int { // x coordinate i pixels inward from the edge
 		if left {
 			return i
 		}
@@ -102,7 +102,7 @@ func (t *scenery) buildHeadland(rng *rand.Rand, left bool) {
 		t.paint(place(i), top, mix(rock, skyBands[5], 0.3))
 	}
 
-	// 防波堤と、その先の赤い灯
+	// breakwater and the red beacon at its tip
 	length := max(6, min(34, t.w/6))
 	for i := width - 2; i < width+length; i++ {
 		t.fill(place(i), t.ground-2, 1, 3, concrete)
@@ -122,7 +122,7 @@ func (t *scenery) buildLighthouse(x, foot int) {
 	for y := top; y < foot; y++ {
 		half := 1
 		if (y-top)*2 > height {
-			half = 2 // 下半分は太い
+			half = 2 // wider lower half
 		}
 		c := towerWall
 		if v := (y - top) * 5 / height; v == 1 || v == 3 {
@@ -139,7 +139,7 @@ func (t *scenery) buildLighthouse(x, foot int) {
 	t.lighthouse = &[2]int{x, top - 2}
 }
 
-// drawBeam は、ゆっくり回る灯台の光を描く。横を向くほど長く見える。
+// drawBeam draws the slowly rotating lighthouse beam, appearing longest when aimed sideways.
 func (s *scene) drawBeam() {
 	if s.lighthouse == nil {
 		return
@@ -172,17 +172,17 @@ func (s *scene) drawBoats() {
 	}
 }
 
-// drawWave は海面の 1 ピクセルに、波頭と月明かりの筋を重ねる。
+// drawWave overlays wave crests and moonlit glints onto one sea pixel.
 func (s *scene) drawWave(x, y int, ripple float64) {
 	down := float64(y - s.ground)
-	u := float64(x) / (1 + down*0.12) // 手前ほど波が大きい
+	u := float64(x) / (1 + down*0.12) // larger waves closer to the foreground
 	if math.Sin(u*0.9+ripple*1.6+down*2.1)+math.Sin(u*0.48-ripple*1.1+down*4.7) > 1.4 {
 		s.out.blend(x, y, seaCrest, 0.14+0.16*clamp01(down/12))
 	}
 	if s.clear == 0 || math.Sin(down*3.7+ripple*1.4) > 0.45 {
 		return
 	}
-	// 月の真下に、行ごとに長さとずれの違う短い線を並べる
+	// Under the moon, draw short horizontal glints with varying width and offset per row.
 	center := float64(s.moonX+len(moon)/2) + math.Sin(down*2.4+ripple*2)*(0.8+down*0.12)
 	half := 1 + down*0.2*(0.3+0.7*math.Abs(math.Sin(down*1.7+ripple*1.3)))
 	if math.Abs(float64(x)-center) < half {

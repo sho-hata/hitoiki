@@ -3,16 +3,16 @@ package main
 import "math"
 
 const (
-	startingCover = 0.6 // -snow で始めたときに、すでに積もっている量
-	maxDrift      = 3   // 屋根に積もる高さの上限
-	flakeDrift    = 2.4 // 雪は軽いので、雨よりこれだけ風に流されやすい
+	startingCover = 0.6 // initial snow accumulation when started with -snow
+	maxDrift      = 3   // maximum snow drift height on roofs
+	flakeDrift    = 2.4 // snow is lighter than rain, so wind pushes it this much harder
 )
 
 var (
-	// flakesPerKilopixel は雪の強さごとの、1000 ピクセルあたりの粒の数。
+	// flakesPerKilopixel is the number of snowflakes per 1,000 pixels for each intensity level.
 	flakesPerKilopixel = [maxLevel + 1]float64{0, 7, 14, 24, 46, 90}
-	// flakeHaste は雪の強さごとの、落ちる速さの倍率。0 は、星空になったときに
-	// まだ空中に残っている粒に使う。
+	// flakeHaste is the fall-speed multiplier for each snow level; index 0 is used
+	// for flakes still in the air after switching to a starry sky.
 	flakeHaste = [maxLevel + 1]float64{0.8, 0.8, 1, 1.15, 1.5, 2.4}
 
 	flakeFar  = hex(0x7886ab)
@@ -23,20 +23,20 @@ var (
 	snowField = [2]rgb{hex(0x4c587b), hex(0x424d6e)}
 )
 
-// drift は雪の積もる場所。(x, y) は屋根などの面で、雪はその上に載る。
+// drift is a surface where snow piles up; (x, y) is the roof or ledge and snow sits above it.
 type drift struct {
 	x, y, max int
-	front     bool // 街灯のように、後ろのビルに重ねて描くもの
+	front     bool // drawn over background buildings, like streetlights
 }
 
-// farSnow は遠景の雪。amount は積もりきったときの濃さ。
+// farSnow is snow on distant scenery; amount is its opacity at full cover.
 type farSnow struct {
 	x, y   int
 	amount float64
 }
 
-// addDrifts は (x, y) から右へ width ピクセルの面に、雪の積もる場所を作る。
-// 広い面ほど高く、端ほど低くして、こんもりした形にする。
+// addDrifts creates snow-drift sites along width pixels starting at (x, y),
+// taller on wider surfaces and tapering at the edges for a rounded mound.
 func (t *scenery) addDrifts(x, y, width int, front bool) {
 	for i := range width {
 		edge := min(i, width-1-i)
@@ -45,14 +45,14 @@ func (t *scenery) addDrifts(x, y, width int, front bool) {
 	}
 }
 
-// findDrifts は、手前にあるもののうち空に向いている面を集める。
+// findDrifts collects upward-facing surfaces on foreground objects.
 func (t *scenery) findDrifts() {
 	facesUp := func(x, y int) bool {
 		return x < t.w && t.solid[y*t.w+x] && !t.solid[(y-1)*t.w+x]
 	}
 	for y := 1; y < t.ground; y++ {
 		if t.viaduct > 0 && y == t.viaduct {
-			continue // 列車が通るので、高くは積もらない
+			continue // trains keep snow from piling high here
 		}
 		for x := 0; x < t.w; x++ {
 			start := x
@@ -64,15 +64,15 @@ func (t *scenery) findDrifts() {
 	}
 }
 
-// snowNoise は場所ごとに決まる 0〜1 のむら。地面がまだらに白くなるのに使う。
+// snowNoise returns deterministic 0..1 variation so ground snow settles unevenly.
 func snowNoise(x, y int) float64 {
 	fx, fy := float64(x), float64(y)
 	wave := math.Sin(fx*0.13+fy*0.55) + math.Sin(fx*0.29-fy*0.9+1.7)
 	return clamp01(0.5 + wave*0.19 + (bayer(x, y)-0.5)*0.24)
 }
 
-// updateCover は積もった量を変える。雪なら少しずつ積もり、雨なら解け、
-// 星空（強さ 0）ならそのまま残る。
+// updateCover updates snow accumulation: snow builds it up, rain melts it,
+// and a starry sky (level 0) leaves it unchanged.
 func (s *scene) updateCover(dt float64) {
 	chill := 0.0
 	switch s.kind {
@@ -122,7 +122,7 @@ func (s *scene) drawFarSnow() {
 	}
 }
 
-// snowOnGround は (x, y) の地面に積もった雪の色を返す。まだ積もっていなければ false。
+// snowOnGround returns the color of snow settled at (x, y), or false if uncovered.
 func (s *scene) snowOnGround(x, y int) (rgb, bool) {
 	if s.openWater || s.swept[y*s.w+x] {
 		return rgb{}, false
@@ -130,7 +130,7 @@ func (s *scene) snowOnGround(x, y int) (rgb, bool) {
 	noise := snowNoise(x, y)
 	needed := 0.08 + noise*0.6
 	if s.isPuddle(x, y) {
-		needed += 0.22 // 水たまりは最後まで残る
+		needed += 0.22 // puddles stay uncovered longest
 	}
 	if s.cover < needed {
 		return rgb{}, false
@@ -152,11 +152,11 @@ func (s *scene) drawFlake(d drop) {
 	x := int(wrap(d.x+math.Sin(d.phase+s.time*1.2)*(0.9+near), float64(s.w)))
 	y := int(math.Floor(d.y))
 	if s.level == maxLevel {
-		// 吹雪では、流れてきた方に尾を引く
+		// In a blizzard, leave a faint trail behind the flake's drift direction.
 		s.out.blend(x-int(math.Round(s.slant*flakeDrift)), y-1, color, alpha*0.5)
 	}
 	size := 1
-	if d.depth > 1 { // 画面のすぐ手前を落ちる大きな粒
+	if d.depth > 1 { // larger flakes passing close to the viewer
 		size, alpha = 2, 0.6
 	}
 	for dy := range size {

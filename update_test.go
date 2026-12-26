@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-// releaseServer は、最新が latest のリリースページの代わり。
+// releaseServer simulates a GitHub releases server whose latest tag is latest.
 func releaseServer(t *testing.T, latest string, files map[string][]byte) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +170,7 @@ func TestUpdateText(t *testing.T) {
 		{"", 80, ""},
 	} {
 		if got := updateText(c.tag, c.cols); got != c.want {
-			t.Errorf("%q, %d 桁: %q", c.tag, c.cols, got)
+			t.Errorf("updateText(%q, %d) = %q, want %q", c.tag, c.cols, got, c.want)
 		}
 	}
 }
@@ -192,10 +192,10 @@ func TestHUDLinesEndAtBottom(t *testing.T) {
 			return text
 		}
 		if got := lineOf(rows - 1); got != "hint" {
-			t.Errorf("%d 行の最下行: %q", rows, got)
+			t.Errorf("%d rows bottom line = %q, want %q", rows, got, "hint")
 		}
 		if rows > 1 && lineOf(rows-2) != "notice" {
-			t.Errorf("%d 行の下から 2 行目: %q", rows, lineOf(rows-2))
+			t.Errorf("%d rows second-to-last line = %q, want %q", rows, lineOf(rows-2), "notice")
 		}
 	}
 }

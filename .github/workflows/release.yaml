@@ -1,4 +1,4 @@
-# タグを指定して手動で起動する: gh workflow run release.yaml --ref v1.2.3
+# Trigger manually with a tag: gh workflow run release.yaml --ref v1.2.3
 name: release
 
 on:

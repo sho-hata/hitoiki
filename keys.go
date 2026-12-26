@@ -18,7 +18,7 @@ const (
 	keyRight
 )
 
-// readKeys は入力を読んで keys に流し、入力が閉じたら keys を閉じる。
+// readKeys reads input, sends parsed keys to keys, and closes keys when input ends.
 func readKeys(in io.Reader, keys chan<- key) {
 	defer close(keys)
 	buf := make([]byte, 64)
@@ -49,12 +49,12 @@ func parseKey(input []byte) (key, int) {
 	arrows := map[byte]key{'A': keyUp, 'B': keyDown, 'C': keyRight, 'D': keyLeft}
 	if input[0] == 0x1b {
 		if len(input) == 1 {
-			return keyQuit, 1 // Esc 単体
+			return keyQuit, 1 // bare Esc
 		}
 		if input[1] != '[' && input[1] != 'O' {
-			return keyNone, 2 // Alt + 何か
+			return keyNone, 2 // Alt + key
 		}
-		// 終端の文字まで読み飛ばす。修飾キー付きの矢印（\x1b[1;2A）も矢印として扱う
+		// Skip to the final byte; modified arrow keys (e.g. \x1b[1;2A) are treated as plain arrows.
 		for i := 2; i < len(input); i++ {
 			if input[i] >= 0x40 && input[i] <= 0x7e {
 				return arrows[input[i]], i + 1

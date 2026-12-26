@@ -1,4 +1,4 @@
-# 配布物のビルドと来歴の証明（attestation）。呼び出し側から独立させて、SLSA Build L3 を満たす
+# Build release artifacts and generate build provenance attestations. Kept separate from the caller to satisfy SLSA Build L3.
 name: release build
 
 on:
@@ -23,12 +23,12 @@ jobs:
       uses: actions/setup-go@v7.1.0
       with:
         go-version-file: go.mod
-        cache: false # ほかのワークフローが書いたキャッシュを配布物に混ぜない
+        cache: false # Do not mix caches written by other workflows into release artifacts
     - name: build release archives
       id: goxz
       uses: Songmu/goxz@v0.13.0
       env:
-        CGO_ENABLED: "0" # 既定値はビルドする OS で変わり、同じソースでも実行ファイルが変わってしまう
+        CGO_ENABLED: "0" # The default varies by build OS, which would make builds from the same source differ
       with:
         package-version: ${{ github.ref_name }}
         name: hitoiki

@@ -43,10 +43,10 @@ func TestSameSeedDrawsSameScene(t *testing.T) {
 	}
 	for place := range placeCount {
 		if !slices.Equal(render(place, 1), render(place, 1)) {
-			t.Errorf("背景 %d: 同じ seed なのに違う絵になった", place)
+			t.Errorf("place %d: same seed produced different frames", place)
 		}
 		if slices.Equal(render(place, 1), render(place, 2)) {
-			t.Errorf("背景 %d: seed を変えても同じ絵になった", place)
+			t.Errorf("place %d: different seeds produced the same frame", place)
 		}
 	}
 }
@@ -59,7 +59,7 @@ func TestDropCountFollowsLevel(t *testing.T) {
 			s.update(testStep)
 		}
 		if got, want := len(s.drops), s.targetDrops(); got != want {
-			t.Errorf("level %d: 雨粒が %d 個、期待は %d 個", level, got, want)
+			t.Errorf("level %d: got %d drops, want %d", level, got, want)
 		}
 	}
 }
@@ -68,15 +68,15 @@ func TestLightning(t *testing.T) {
 	for _, c := range []struct {
 		name         string
 		now          weather
-		fewest, most int // 1 分間に光る回数
+		fewest, most int // flashes per minute
 	}{
-		{"大雨", weather{level: maxLevel - 1}, 0, 0},
-		{"吹雪", weather{level: maxLevel, kind: kindSnow}, 0, 0},
-		{"嵐", weather{level: maxLevel}, 3, 10},
-		{"小雨の雷", weather{level: 1, thunder: true}, 6, 19},
-		{"嵐の雷", weather{level: maxLevel, thunder: true}, 12, 34},
-		{"星空", weather{level: minLevel, thunder: true}, 0, 0},
-		{"雪の雷", weather{level: 3, kind: kindSnow, thunder: true}, 8, 25},
+		{"heavy rain", weather{level: maxLevel - 1}, 0, 0},
+		{"blizzard", weather{level: maxLevel, kind: kindSnow}, 0, 0},
+		{"storm", weather{level: maxLevel}, 3, 10},
+		{"drizzle with thunder", weather{level: 1, thunder: true}, 6, 19},
+		{"storm with thunder", weather{level: maxLevel, thunder: true}, 12, 34},
+		{"starry", weather{level: minLevel, thunder: true}, 0, 0},
+		{"thundersnow", weather{level: 3, kind: kindSnow, thunder: true}, 8, 25},
 	} {
 		s := newScene(80, 48, placeCity, c.now, 1)
 		count := 0
@@ -88,13 +88,14 @@ func TestLightning(t *testing.T) {
 			}
 		}
 		if count < c.fewest || count > c.most {
-			t.Errorf("%s: 1 分間に %d 回光った（期待は %d〜%d 回）", c.name, count, c.fewest, c.most)
+			t.Errorf("%s: flashed %d times in 1 minute, want %d..%d", c.name, count, c.fewest, c.most)
 		}
 	}
 }
 
-// 雷は続けて何度でも落とせるので、1 回の光で画面が大きく明るくならないこと。
-// 相対輝度が 0.1 以上変わると「閃光」とみなす WCAG 2.3.1 の基準を使う。
+// Lightning can be triggered repeatedly, so a single flash must not brighten
+// much of the screen. Uses the WCAG 2.3.1 threshold of a >= 0.1 relative
+// luminance change for a flash.
 func TestLightningStaysDim(t *testing.T) {
 	luminance := func(c rgb) float64 {
 		linear := func(v uint8) float64 {
@@ -116,7 +117,7 @@ func TestLightningStaysDim(t *testing.T) {
 			dark := slices.Clone(s.draw().px)
 			s.strike(false)
 			if len(s.bolt.pixels) == 0 {
-				t.Fatal("稲妻がない")
+				t.Fatal("no lightning bolt generated")
 			}
 			flashing := 0
 			for i, c := range s.draw().px {
@@ -125,7 +126,7 @@ func TestLightningStaysDim(t *testing.T) {
 				}
 			}
 			if ratio := float64(flashing) / float64(len(dark)); ratio > 0.05 {
-				t.Errorf("%+v: 画面の %.1f%% が強く光った", now, ratio*100)
+				t.Errorf("%+v: %.1f%% of the screen flashed brightly", now, ratio*100)
 			}
 		}
 	}
@@ -146,7 +147,7 @@ func TestBoltStaysOnScreen(t *testing.T) {
 				}
 			}
 			if outside*5 > trunk {
-				t.Fatalf("幅 %d: 幹の %d ピクセルのうち %d が画面の外", w, trunk, outside)
+				t.Fatalf("width %d: %d of %d trunk pixels fell outside the screen", w, outside, trunk)
 			}
 		}
 	}
@@ -156,11 +157,11 @@ func TestSprites(t *testing.T) {
 	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat, "lanternSmall": lanternSmall, "lanternLarge": lanternLarge} {
 		for y, line := range s {
 			if len(line) != len(s[0]) {
-				t.Errorf("%s の %d 行目の幅が %d", name, y, len(line))
+				t.Errorf("%s row %d has width %d, want %d", name, y, len(line), len(s[0]))
 			}
 			for x := range len(line) {
 				if _, ok := spritePalette[line[x]]; !ok && line[x] != '.' {
-					t.Errorf("%s (%d, %d) の %q に色がない", name, x, y, line[x])
+					t.Errorf("%s (%d, %d): no palette color for %q", name, x, y, line[x])
 				}
 			}
 		}
@@ -193,22 +194,22 @@ func TestSnowPilesUpAndMelts(t *testing.T) {
 		return n
 	}
 	if whiteGround() != 0 || flakes() != 0 {
-		t.Fatal("雨なのに雪がある")
+		t.Fatal("snow present during rain")
 	}
 	s.setWeather(weather{level: 3, kind: kindSnow})
 	run(30)
 	early := whiteGround()
 	run(90)
 	if late, all := whiteGround(), s.w*(s.h-s.ground); early == 0 || early >= late || late != all {
-		t.Errorf("地面の雪が 30 秒後に %d、120 秒後に %d（全体は %d）", early, late, all)
+		t.Errorf("ground snow after 30s = %d, after 120s = %d (total %d)", early, late, all)
 	}
 	if got := flakes(); got != len(s.drops) || got != s.targetDrops() {
-		t.Errorf("%d 粒のうち雪は %d 粒、期待は %d 粒", len(s.drops), got, s.targetDrops())
+		t.Errorf("got %d snowflakes out of %d drops, want %d", got, len(s.drops), s.targetDrops())
 	}
 	s.setWeather(weather{level: 3})
 	run(40)
 	if whiteGround() != 0 || flakes() != 0 {
-		t.Error("雨に戻しても雪が残っている")
+		t.Error("snow remained after switching back to rain")
 	}
 }
 
@@ -225,20 +226,20 @@ func TestStarrySky(t *testing.T) {
 	s.setWeather(weather{kind: kindSnow, level: minLevel})
 	run(20)
 	if len(s.drops) != 0 || len(s.splashes) != 0 {
-		t.Errorf("星空なのに %d 粒降っている", len(s.drops))
+		t.Errorf("starry sky still has %d drops", len(s.drops))
 	}
 	if s.clear != 1 || s.chill != 0 || cover == 0 || s.cover != cover {
-		t.Errorf("晴れ具合 %v、雪空 %v、積雪 %v（期待は 1 と 0 と %v）", s.clear, s.chill, s.cover, cover)
+		t.Errorf("clear=%v chill=%v cover=%v, want 1, 0, %v", s.clear, s.chill, s.cover, cover)
 	}
 	s.meteors = nil
 	s.summon()
 	if len(s.meteors) != 1 || s.bolt.flash != 0 {
-		t.Error("星空で呼んだのに、星が流れないか雷が落ちた")
+		t.Error("summon under starry sky did not launch a meteor or triggered lightning")
 	}
 	s.setWeather(weather{level: 3})
 	run(10)
 	if s.clear != 0 || len(s.drops) != s.targetDrops() {
-		t.Error("雨に戻らない")
+		t.Error("did not return to rain")
 	}
 }
 
@@ -247,11 +248,11 @@ func TestStarsStayInTheSky(t *testing.T) {
 		for seed := range uint64(20) {
 			land := newScenery(place, 120, 70, rand.New(rand.NewPCG(seed, 0)))
 			if len(land.stars) < 30 {
-				t.Errorf("背景 %d, seed %d: 星が %d 個しかない", place, seed, len(land.stars))
+				t.Errorf("place %d, seed %d: only %d stars", place, seed, len(land.stars))
 			}
 			for _, p := range land.stars {
 				if p.y >= land.skyline[p.x] {
-					t.Errorf("背景 %d, seed %d: 星 (%d, %d) が遠景に重なっている", place, seed, p.x, p.y)
+					t.Errorf("place %d, seed %d: star (%d, %d) overlaps distant scenery", place, seed, p.x, p.y)
 				}
 			}
 		}
@@ -272,17 +273,17 @@ func TestGroundMovesOnlyInRainOrSea(t *testing.T) {
 	}{
 		{placeCity, rain, true}, {placeCity, snow, false}, {placeCity, stars, false},
 		{placePaddy, rain, true}, {placePaddy, snow, false}, {placePaddy, stars, false},
-		{placeSea, rain, true}, {placeSea, snow, true}, {placeSea, stars, true}, // 海にはいつも波がある
+		{placeSea, rain, true}, {placeSea, snow, true}, {placeSea, stars, true}, // the sea always has waves
 		{placeTemple, rain, true}, {placeTemple, snow, false}, {placeTemple, stars, false},
 		{placeStation, rain, true}, {placeStation, snow, false}, {placeStation, stars, false},
 	} {
 		s := newScene(120, 70, c.place, rain, 1)
-		// 映り込みの揺れだけを見たいので、ほかに動くものを止める
+		// Disable other animations so we isolate reflection ripples.
 		s.windows, s.beacons, s.stars, s.viaduct = nil, nil, nil, 0
 		s.setWeather(c.now)
 		ground := func() []rgb {
 			s.drops, s.splashes, s.meteors, s.cover, s.bolt = nil, nil, nil, 0, lightning{}
-			s.clear = 1 // 水面に映る雲も流れるので、どける
+			s.clear = 1 // move clouds out of the way so their reflection does not drift
 			return slices.Clone(s.draw().px[s.w*s.ground:])
 		}
 		for range 24 * 6 {
@@ -294,7 +295,7 @@ func TestGroundMovesOnlyInRainOrSea(t *testing.T) {
 			moved = moved || !slices.Equal(before, ground())
 		}
 		if moved != c.moves {
-			t.Errorf("背景 %d, 天気 %+v: 地面が動いたか = %v、期待は %v", c.place, c.now, moved, c.moves)
+			t.Errorf("place %d, weather %+v: ground moved = %v, want %v", c.place, c.now, moved, c.moves)
 		}
 	}
 }
@@ -302,7 +303,7 @@ func TestGroundMovesOnlyInRainOrSea(t *testing.T) {
 func TestFlaresBurnOnlyUnderStars(t *testing.T) {
 	s := newScene(120, 70, placeFactory, rain, 1)
 	if len(s.flares) == 0 {
-		t.Fatal("炎の出る塔がない")
+		t.Fatal("no flare stacks generated")
 	}
 	for _, c := range []struct {
 		now   weather
@@ -315,7 +316,7 @@ func TestFlaresBurnOnlyUnderStars(t *testing.T) {
 		before := slices.Clone(s.draw().px)
 		s.drawFlames()
 		if burns := !slices.Equal(before, s.out.px); burns != c.burns {
-			t.Errorf("天気 %+v: 炎が出ているか = %v、期待は %v", c.now, burns, c.burns)
+			t.Errorf("weather %+v: flames burning = %v, want %v", c.now, burns, c.burns)
 		}
 	}
 }
@@ -331,16 +332,16 @@ func TestRailsStayClearOfSnow(t *testing.T) {
 				rails++
 			}
 			if _, white := s.snowOnGround(x, y); white == swept {
-				t.Fatalf("(%d, %d): レールか = %v なのに、雪が積もったか = %v", x, y, swept, white)
+				t.Fatalf("(%d, %d): swept = %v, snowed = %v", x, y, swept, white)
 			}
 		}
 	}
 	if rails == 0 {
-		t.Error("レールがない")
+		t.Error("no rails found")
 	}
 }
 
-// 高架の列車は、左右どちらからも端から端まで通り過ぎて、しばらく来ない時間がある。
+// The viaduct train passes end-to-end in both directions with quiet gaps in between.
 func TestTrainPassesBothWays(t *testing.T) {
 	s := newScene(120, 70, placeStation, stars, 1)
 	bare := slices.Clone(s.out.px)
@@ -369,11 +370,11 @@ func TestTrainPassesBothWays(t *testing.T) {
 		last = center
 	}
 	if !left || !right || !empty {
-		t.Errorf("左へ = %v、右へ = %v、いない時間 = %v", left, right, empty)
+		t.Errorf("left = %v, right = %v, empty = %v", left, right, empty)
 	}
 }
 
-// 首都圏と関西の電車は、同じ駅には並ばない。
+// Tokyo and Osaka trains never appear together in the same station.
 func TestStationKeepsToOneRegion(t *testing.T) {
 	colors := func(region int) (all []rgb) {
 		for _, l := range liveries[region] {
@@ -388,14 +389,14 @@ func TestStationKeepsToOneRegion(t *testing.T) {
 		for region := range liveries {
 			for _, c := range colors(region) {
 				if slices.Contains(colors(1-region), c) {
-					continue // 両方の地域で使う色
+					continue // color shared by both regions
 				}
-				// 側面は、前面より少し暗く塗ってある
+				// Sides are painted slightly darker than the front.
 				found[region] = found[region] || slices.Contains(land.near.px, c) || slices.Contains(land.near.px, c.scale(0.88))
 			}
 		}
 		if found[0] == found[1] {
-			t.Errorf("seed %d: 首都圏 = %v、関西 = %v", seed, found[0], found[1])
+			t.Errorf("seed %d: tokyo = %v, kansai = %v", seed, found[0], found[1])
 		}
 		for region, ok := range found {
 			if ok {
@@ -404,6 +405,6 @@ func TestStationKeepsToOneRegion(t *testing.T) {
 		}
 	}
 	if seen[0] == 0 || seen[1] == 0 {
-		t.Errorf("片方の地域しか出てこない: %v", seen)
+		t.Errorf("only one region appeared: %v", seen)
 	}
 }

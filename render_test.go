@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// fakeTerminal は renderer が使うエスケープシーケンスだけを解釈する端末。
+// fakeTerminal interprets only the escape sequences emitted by renderer.
 type fakeTerminal struct {
 	t        *testing.T
 	cols     int
@@ -68,7 +68,7 @@ func (f *fakeTerminal) escape(params string, final byte) {
 		}
 	case final == 'm', final == 'J', strings.HasPrefix(params, "?2026"):
 	default:
-		f.t.Fatalf("知らないシーケンス: %q%c", params, final)
+		f.t.Fatalf("unknown escape sequence: %q%c", params, final)
 	}
 }
 
@@ -78,7 +78,7 @@ func TestRendererMatchesCanvas(t *testing.T) {
 	r := &renderer{out: term, trueColor: true}
 	r.resize(cols, rows)
 	s := newScene(cols, rows*2, placeCity, weather{level: 4, wind: 2}, 1)
-	// 文字が伸び縮みしたり、全角と半角が入れ替わったりしても、跡が残らないこと
+	// Ensure no artifacts remain as HUD text grows, shrinks, or swaps wide and narrow chars.
 	huds := []string{"", "↑↓ 嵐 5/5  ←→ 風 >>>", "雨 a雪", "a雨 雪", ""}
 	for i := range 100 {
 		s.update(testStep)
@@ -88,7 +88,7 @@ func TestRendererMatchesCanvas(t *testing.T) {
 			t.Fatal(err)
 		}
 		if term.row != rows-1 || term.col != cols-1 {
-			t.Fatalf("フレーム %d: カーソルが (%d, %d) に残っている。期待は右下", i, term.col, term.row)
+			t.Fatalf("frame %d: cursor left at (%d, %d), want bottom-right", i, term.col, term.row)
 		}
 		var shown strings.Builder
 		for row := range rows {
@@ -101,12 +101,12 @@ func TestRendererMatchesCanvas(t *testing.T) {
 					continue
 				}
 				if want := (cell{top: c.at(col, row*2), bottom: c.at(col, row*2+1)}); got != want {
-					t.Fatalf("フレーム %d の (%d, %d): 画面 %v、期待 %v", i, col, row, got, want)
+					t.Fatalf("frame %d (%d, %d): got %v, want %v", i, col, row, got, want)
 				}
 			}
 		}
 		if want := strings.ReplaceAll(hud, " ", ""); shown.String() != want {
-			t.Fatalf("フレーム %d の文字: 画面 %q、期待 %q", i, shown.String(), want)
+			t.Fatalf("frame %d HUD text: got %q, want %q", i, shown.String(), want)
 		}
 	}
 }
@@ -120,11 +120,11 @@ func TestHUDText(t *testing.T) {
 					for _, m := range []*messages{&english, &japanese} {
 						for _, now := range []weather{now, {level: level, wind: wind, thunder: on}} {
 							if text := m.hudText(place, now, on, 80); !strings.Contains(text, m.quit) {
-								t.Errorf("%+v: 80 桁にキーの案内が収まらない: %q", now, text)
+								t.Errorf("%+v: key hints do not fit in 80 columns: %q", now, text)
 							}
 							for cols := range 120 {
 								if text := m.hudText(place, now, on, cols); text != "" && hudColumn+textWidth(text) > cols {
-									t.Errorf("%d 桁からはみ出す: %q", cols, text)
+									t.Errorf("overflows %d columns: %q", cols, text)
 								}
 							}
 						}
@@ -134,13 +134,13 @@ func TestHUDText(t *testing.T) {
 		}
 	}
 	if text := japanese.hudText(placeSea, weather{wind: 3, thunder: true}, false, 80); text != "↑↓ 星空 0/5  b 工場  enter 流れ星  space 停止  q 終了" {
-		t.Errorf("星空の表示が %q", text)
+		t.Errorf("starry HUD = %q", text)
 	}
 	if text := japanese.hudText(placeCity, weather{kind: kindSnow, level: 3, wind: 3, thunder: true}, false, 80); text != "↑↓本降り 3/5  ←→風 >>>  s雨  t雷 ON  b田んぼ  enter落雷  space停止  q終了" {
-		t.Errorf("80 桁の表示が %q", text)
+		t.Errorf("80-col HUD = %q", text)
 	}
 	if text := japanese.hudText(placeCity, weather{level: 3, wind: 1}, false, 30); text != "本降り 3/5  風 >" {
-		t.Errorf("狭い画面の表示が %q", text)
+		t.Errorf("narrow HUD = %q", text)
 	}
 }
 
@@ -161,7 +161,7 @@ func TestEnglishHUDText(t *testing.T) {
 		{weather{wind: 3}, false, 80, "↑↓ starry 0/5  b paddy  enter shooting star  space pause  q quit"},
 	} {
 		if got := english.hudText(placeCity, c.now, c.paused, c.cols); got != c.want {
-			t.Errorf("%d 桁の表示が %q、期待は %q", c.cols, got, c.want)
+			t.Errorf("%d-col HUD = %q, want %q", c.cols, got, c.want)
 		}
 	}
 }
@@ -185,7 +185,7 @@ func TestLanguage(t *testing.T) {
 		env := map[string]string{"LC_ALL": c.all, "LC_MESSAGES": c.messages, "LANG": c.lang}
 		opts, err := parseOptions(strings.Fields(c.args), func(name string) string { return env[name] })
 		if opts.text != c.want {
-			t.Errorf("%+v: 言語が違う", c)
+			t.Errorf("%+v: wrong language", c)
 		}
 		if bad := c.args == "-lang fr" || strings.HasSuffix(c.args, "-x") || strings.HasSuffix(c.args, "-h"); (err != nil) != bad {
 			t.Errorf("%+v: err = %v", c, err)
@@ -193,18 +193,18 @@ func TestLanguage(t *testing.T) {
 	}
 }
 
-// 片方の言語にだけオプションや文言を足し忘れないようにする。
+// Ensure no flag or message is added to only one language.
 func TestMessagesAreComplete(t *testing.T) {
 	for name, m := range map[string]*messages{"english": &english, "japanese": &japanese} {
 		for _, flag := range []string{"-bg", "-snow", "-thunder", "-level", "-stars", "-wind", "-fps", "-seed", "-color", "-lang"} {
 			if !strings.Contains(m.usage, "\n  "+flag+" ") {
-				t.Errorf("%s の使い方に %s がない", name, flag)
+				t.Errorf("%s usage is missing %s", name, flag)
 			}
 		}
 		v := reflect.ValueOf(*m)
 		for i := range v.NumField() {
 			if field := v.Type().Field(i).Name; field != "tight" && v.Field(i).IsZero() {
-				t.Errorf("%s の %s が空", name, field)
+				t.Errorf("%s.%s is empty", name, field)
 			}
 		}
 	}
@@ -219,20 +219,20 @@ func TestRendererWritesOnlyChanges(t *testing.T) {
 	out.Reset()
 	r.draw(c, "")
 	if strings.ContainsAny(out.String(), " ▀") {
-		t.Errorf("変化がないのに書き出した: %q", out.String())
+		t.Errorf("wrote cells despite no changes: %q", out.String())
 	}
 	c.set(3, 4, rgb{255, 0, 0})
 	out.Reset()
 	r.draw(c, "")
 	if n := strings.Count(out.String(), "▀"); n != 1 || !strings.Contains(out.String(), "\x1b[3;4H") {
-		t.Errorf("1 セルだけ書くはず: %q", out.String())
+		t.Errorf("expected exactly 1 cell written: %q", out.String())
 	}
 }
 
 func TestTo256(t *testing.T) {
 	for want, c := range map[int]rgb{16: {}, 231: {255, 255, 255}, 196: {255, 0, 0}, 21: {0, 0, 255}, 244: {128, 128, 128}} {
 		if got := to256(c); got != want {
-			t.Errorf("to256(%v) = %d、期待は %d", c, got, want)
+			t.Errorf("to256(%v) = %d, want %d", c, got, want)
 		}
 	}
 }
@@ -249,12 +249,12 @@ func TestParseKeys(t *testing.T) {
 		"\x1b[":            nil,
 		"\r":               {keySummon},
 		"\x1bx":            nil,
-		"ｑあｊ全角q":           {keyQuit}, // 全角の文字は無視する
+		"ｑあｊ全角q":           {keyQuit}, // ignore full-width characters
 		"kjhlstbz":         {keyUp, keyDown, keyLeft, keyRight, keyKind, keyThunder, keyPlace},
 		"\x1b[200~\x1b[Aq": {keyUp, keyQuit},
 	} {
 		if got := parseKeys([]byte(input)); fmt.Sprint(got) != fmt.Sprint(want) {
-			t.Errorf("parseKeys(%q) = %v、期待は %v", input, got, want)
+			t.Errorf("parseKeys(%q) = %v, want %v", input, got, want)
 		}
 	}
 }
@@ -290,11 +290,11 @@ func TestParseOptions(t *testing.T) {
 		}
 	}
 	if opts, _ := parseOptions(nil, env("")); opts.trueColor {
-		t.Error("COLORTERM がないのに truecolor になった")
+		t.Error("enabled truecolor without COLORTERM")
 	}
 	for _, args := range [][]string{{"-level", "-1"}, {"-level", "6"}, {"-wind", "4"}, {"-fps", "0"}, {"-color", "x"}, {"rain"}, {"-x"}, {"-bg", "moon"}} {
 		if _, err := parseOptions(args, env("")); err == nil {
-			t.Errorf("%v がエラーにならない", args)
+			t.Errorf("expected error for %v", args)
 		}
 	}
 }
@@ -312,7 +312,7 @@ func TestPress(t *testing.T) {
 		{keyDown, weather{kindSnow, 1, 0, true}},
 		{keyDown, weather{kindSnow, 0, 0, true}},
 		{keyDown, weather{kindSnow, 0, 0, true}},
-		// 星空では強さのほかは変わらず、強くすると元の天気に戻る
+		// Under a starry sky only level changes; raising it restores the previous weather.
 		{keyLeft, weather{kindSnow, 0, 0, true}},
 		{keyThunder, weather{kindSnow, 0, 0, true}},
 		{keyKind, weather{kindSnow, 0, 0, true}},
@@ -320,7 +320,7 @@ func TestPress(t *testing.T) {
 		{keyKind, weather{kindRain, 1, 0, true}},
 	} {
 		if w = w.press(step.key); w != step.want {
-			t.Fatalf("キー %v の後が %+v、期待は %+v", step.key, w, step.want)
+			t.Fatalf("after key %v: got %+v, want %+v", step.key, w, step.want)
 		}
 	}
 }

@@ -51,12 +51,12 @@ var lanternLarge = sprite{
 	".hhhhhhh.",
 }
 
-// buildTemple は夜の寺。本堂へ石灯籠の並ぶ参道が続き、脇に五重塔が立つ。
+// buildTemple builds a temple at night with a lantern-lined approach to the main hall and a five-story pagoda.
 func (t *scenery) buildTemple(rng *rand.Rand) {
 	t.raiseMountains(rng, 0.6, 1.2, farMountain)
 	t.raiseMountains(rng, 0.34, 0.6, nearMountain)
 
-	hall := max(9, min(t.w*46/100, t.ground*23/20)) | 1 // 軒の端から端まで
+	hall := max(9, min(t.w*46/100, t.ground*23/20)) | 1 // eave-to-eave width
 	pagoda := max(7, t.ground*3/10) | 1
 	center, side := t.w/2, 0
 	if t.w >= 70 {
@@ -66,7 +66,7 @@ func (t *scenery) buildTemple(rng *rand.Rand) {
 		}
 	}
 
-	for x := -rng.IntN(5); x < t.w; x += 4 + rng.IntN(5) { // 境内を囲む杉木立
+	for x := -rng.IntN(5); x < t.w; x += 4 + rng.IntN(5) { // cedar grove surrounding the grounds
 		height := t.tall(rng, 0.2, 0.42)
 		t.plantCedar(x, height, 2+height/9)
 	}
@@ -84,7 +84,7 @@ func (t *scenery) buildTemple(rng *rand.Rand) {
 	t.layApproach(rng, center, max(3, hall/11))
 }
 
-// buildWall は、瓦を載せた白い塀を境内の奥に巡らせる。
+// buildWall runs a white plaster wall topped with roof tiles along the back of the grounds.
 func (t *scenery) buildWall() {
 	height := max(3, min(8, t.ground/9))
 	top := t.ground - height
@@ -97,8 +97,8 @@ func (t *scenery) buildWall() {
 	}
 }
 
-// layRoof は、反りのある瓦屋根を載せる。top は棟、eave は軒先の行。halfAt は
-// 上から v（0〜1）の所での、屋根の幅の半分。
+// layRoof draws a curved tiled roof from ridge row top to eave row eave.
+// halfAt returns half the roof width at normalized height v (0..1).
 func (t *scenery) layRoof(center, top, eave int, halfAt func(v float64) float64) {
 	height := max(1, eave-top)
 	widest := halfAt(1)
@@ -116,7 +116,7 @@ func (t *scenery) layRoof(center, top, eave int, halfAt func(v float64) float64)
 			t.paintTop(center+dx, y, c, 0.5+0.16*float64((dx+1000)%3/2))
 		}
 	}
-	// 軒先は、端に行くほど跳ね上がる
+	// The eaves sweep upward toward the corners.
 	lift := func(dx int) int {
 		u := math.Abs(float64(dx)) / math.Max(1, widest)
 		return int(math.Round(math.Pow(u, 5) * (1 + widest/18)))
@@ -130,7 +130,7 @@ func (t *scenery) layRoof(center, top, eave int, halfAt func(v float64) float64)
 	}
 }
 
-// buildHall は入母屋造りの本堂。障子から明かりが漏れる。
+// buildHall builds a hip-and-gable main hall with light glowing through its shoji screens.
 func (t *scenery) buildHall(center, width int) {
 	base := max(1, t.ground/18)
 	wall := max(3, t.ground/6)
@@ -139,11 +139,11 @@ func (t *scenery) buildHall(center, width int) {
 	top := eave - max(3, t.ground*27/100)
 	half := float64(width) / 2
 
-	body := width * 34 / 100 // 壁の幅の半分
+	body := width * 34 / 100 // half the wall width
 	t.fill(center-body-3, floor, body*2+7, base, stone)
 	t.fill(center-body-3, floor, body*2+7, 1, roofRidge)
 	t.fill(center-body, eave, body*2+1, wall, timberDark)
-	bay := max(3, body*2/7) // 柱の間隔
+	bay := max(3, body*2/7) // pillar spacing
 	for dx := -body; dx <= body; dx++ {
 		for y := eave + 2; y < floor; y++ {
 			column := (dx+bay/2+bay*100)%bay == 0
@@ -151,7 +151,7 @@ func (t *scenery) buildHall(center, width int) {
 			switch {
 			case column || abs(dx) == body:
 				c = timber
-			case abs(dx) < bay/2+1: // 開いた正面の奥
+			case abs(dx) < bay/2+1: // open central sanctuary
 				c = altarGlow
 			case y == floor-1:
 				c = timber
@@ -169,17 +169,17 @@ func (t *scenery) buildHall(center, width int) {
 		}
 		return half * (0.55 + 0.45*math.Pow((v-0.42)/0.58, 1.35))
 	})
-	for _, side := range []int{-1, 1} { // 鬼瓦
+	for _, side := range []int{-1, 1} { // ridge-end tiles (onigawara)
 		t.fill(center+side*int(half*0.5), top-1, 1, 2, roofRidge)
 	}
-	if wall > 7 { // 正面に下がる提灯
+	if wall > 7 { // hanging paper lantern at the entrance
 		t.fill(center-1, eave+2, 3, 5, paperRed)
 		t.fill(center-1, eave+2, 3, 1, timberDark)
 		t.fill(center-1, eave+6, 3, 1, timberDark)
 	}
 
 	steps := max(2, width/11)
-	for i := range base + 1 { // 正面の石段
+	for i := range base + 1 { // front stone steps
 		t.fill(center-steps-i, floor+i, steps*2+1+i*2, 1, mix(stone, roofRidge, 0.7*float64((i+1)%2)))
 	}
 	t.shine(center, floor-wall/2, wall*2+4, 0.8, lampLight, 0.13)
@@ -187,7 +187,7 @@ func (t *scenery) buildHall(center, width int) {
 	t.shine(center, t.ground+2, body, 0.3, lampLight, 0.15)
 }
 
-// buildPagoda は五重塔。上の重ほど小さい。
+// buildPagoda builds a five-story pagoda tapering toward the top.
 func (t *scenery) buildPagoda(center, width int) {
 	const floors = 5
 	total := t.ground * 88 / 100
@@ -211,7 +211,7 @@ func (t *scenery) buildPagoda(center, width int) {
 				t.paint(center+dx, y, c)
 			}
 		}
-		t.fill(center-body-1, foot-1, body*2+3, 1, timber.scale(0.8)) // 縁側
+		t.fill(center-body-1, foot-1, body*2+3, 1, timber.scale(0.8)) // veranda
 		t.layRoof(center, eave-roof, eave, func(v float64) float64 {
 			return half * (0.42 + 0.58*math.Pow(v, 1.5))
 		})
@@ -219,17 +219,17 @@ func (t *scenery) buildPagoda(center, width int) {
 	}
 	tip := base - floors*each - spire
 	t.fill(center, tip, 1, spire+1, roofRidge)
-	for y := tip + 3; y < tip+spire-2; y += 2 { // 相輪
+	for y := tip + 3; y < tip+spire-2; y += 2 { // spire rings (sorin)
 		t.fill(center-1, y, 3, 1, roofRidge)
 	}
 }
 
-// placeLantern は、火の入った石灯籠を (x, foot) に立てる。
+// placeLantern places a lit stone lantern with its base at (x, foot).
 func (t *scenery) placeLantern(shape sprite, x, foot int) {
 	size := len(shape)
 	left, top := x-len(shape[0])/2, foot-size
 	shape.each(func(px, py int, c rgb) {
-		if py <= size*2/7 { // 笠
+		if py <= size*2/7 { // cap
 			t.paintTop(left+px, top+py, c, 0.5)
 		} else {
 			t.paint(left+px, top+py, c)
@@ -239,7 +239,7 @@ func (t *scenery) placeLantern(shape sprite, x, foot int) {
 	t.shine(x, foot, size+4, 0.35, lampLight, 0.22)
 }
 
-// layApproach は、砂利と苔の庭に、本堂から手前へ広がる石畳の参道を敷く。
+// layApproach lays a flagstone path widening toward the foreground across a gravel-and-moss garden.
 func (t *scenery) layApproach(rng *rand.Rand, center, top int) {
 	depth := t.h - t.ground
 	halfAt := func(down float64) float64 { return float64(top) + down*0.62 }
@@ -265,12 +265,12 @@ func (t *scenery) layApproach(rng *rand.Rand, center, top int) {
 		}
 		for dx := -int(half); dx <= int(half); dx++ {
 			c, gloss := mix(stone, stoneDark, 0.3+0.5*float64(down)/float64(depth)), 0.42
-			u := float64(dx) / half * 2.5 // 横に 5 枚並ぶ
+			u := float64(dx) / half * 2.5 // five flagstones across
 			if seam || math.Abs(u-math.Round(u-0.5)-0.5) < 1.25/half {
 				c, gloss = gravel.scale(0.8), 0.15
 			}
 			if abs(dx) == int(half) {
-				c, gloss = roofRidge.scale(0.7), 0.2 // 縁石
+				c, gloss = roofRidge.scale(0.7), 0.2 // curbstone
 			}
 			t.setFloor(center+dx, y, c, gloss, false)
 		}

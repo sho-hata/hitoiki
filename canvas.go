@@ -8,14 +8,14 @@ func hex(v uint32) rgb { return rgb{uint8(v >> 16), uint8(v >> 8), uint8(v)} }
 
 func clamp01(t float64) float64 { return math.Max(0, math.Min(1, t)) }
 
-// mix は a から b へ t（0〜1）だけ寄せた色を返す。
+// mix blends from a toward b by t (0..1).
 func mix(a, b rgb, t float64) rgb {
 	t = clamp01(t)
 	ch := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + (float64(y)-float64(x))*t)) }
 	return rgb{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b)}
 }
 
-// add は光の加算合成。白で飽和する。
+// add performs additive light blending, saturating at white.
 func add(a, b rgb) rgb {
 	ch := func(x, y uint8) uint8 { return uint8(min(255, int(x)+int(y))) }
 	return rgb{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b)}
@@ -23,13 +23,13 @@ func add(a, b rgb) rgb {
 
 func (c rgb) scale(t float64) rgb { return mix(rgb{}, c, t) }
 
-// luma は 0〜1 の明るさ。
+// luma returns perceived brightness in 0..1.
 func (c rgb) luma() float64 {
 	return (0.299*float64(c.r) + 0.587*float64(c.g) + 0.114*float64(c.b)) / 255
 }
 
-// canvas はピクセルのバッファ。範囲外への書き込みは捨てるので、
-// 描く側は画面の端を気にしなくてよい。
+// canvas is a pixel buffer. Out-of-bounds writes are ignored so callers
+// do not have to clip to the edges.
 type canvas struct {
 	w, h int
 	px   []rgb
@@ -59,14 +59,14 @@ func (c *canvas) blend(x, y int, v rgb, t float64) {
 	}
 }
 
-// bayer はディザのしきい値（0〜1）。段階の境目を市松模様に崩して、
-// 少ない色数のドット絵らしいグラデーションにする。
+// bayer returns an ordered-dither threshold in 0..1, breaking up color
+// bands into checkerboard patterns for low-color pixel-art gradients.
 func bayer(x, y int) float64 {
 	m := [4][4]float64{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
 	return (m[y&3][x&3] + 0.5) / 16
 }
 
-// dither は v（0〜1）を steps 段階に丸める。
+// dither quantizes v (0..1) into steps levels using Bayer dithering.
 func dither(v float64, steps, x, y int) float64 {
 	return clamp01(math.Floor(v*float64(steps)+bayer(x, y)) / float64(steps))
 }

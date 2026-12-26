@@ -6,11 +6,11 @@ import (
 )
 
 const (
-	minLevel, maxLevel = 0, 5 // 0 は何も降らない星空
+	minLevel, maxLevel = 0, 5 // 0 is a clear starry sky with no precipitation
 	maxWind            = 3
 )
 
-// dropsPerKilopixel は雨の強さごとの、1000 ピクセルあたりの雨粒の数。
+// dropsPerKilopixel is the number of raindrops per 1,000 pixels for each intensity level.
 var dropsPerKilopixel = [maxLevel + 1]float64{0, 6, 14, 26, 40, 56}
 
 var (
@@ -18,7 +18,7 @@ var (
 	rainNear = hex(0x9fb4da)
 )
 
-// weatherKind は空から何が降るか。
+// weatherKind is the type of precipitation falling from the sky.
 type weatherKind int
 
 const (
@@ -26,7 +26,7 @@ const (
 	kindSnow
 )
 
-// weather は操作で変えられる天気。
+// weather holds the interactive weather settings.
 type weather struct {
 	kind    weatherKind
 	level   int
@@ -34,27 +34,27 @@ type weather struct {
 	thunder bool
 }
 
-// starry は、雨も雪もやんで星が見えているか。
+// starry reports whether precipitation has stopped and the stars are out.
 func (w weather) starry() bool { return w.level == minLevel }
 
-// drop は雨粒か雪の粒。depth が大きいほど手前にあり、速く・大きく・明るい。
-// 負の depth は、手前のビルより奥に降るもの。
+// drop is a raindrop or snowflake. Larger depth means closer, faster, bigger,
+// and brighter; negative depth falls behind foreground buildings.
 type drop struct {
 	x, y  float64
 	depth float64
-	floor int // この行に着いたら消える
+	floor int // row where the drop disappears
 
 	snow  bool
-	phase float64 // 雪の粒の揺れをずらす
+	phase float64 // phase offset for snowflake sway
 }
 
-// length は雨粒の筋の長さ。
+// length returns the streak length of a raindrop.
 func (d drop) length() int { return 3 + int(3*math.Max(0, d.depth)) }
 
 type splash struct {
 	x, y   int
 	age    float64
-	puddle bool // 水たまりなら波紋、それ以外は跳ね返り
+	puddle bool // ripple on a puddle, crown splash elsewhere
 }
 
 func (s splash) lifetime() float64 {
@@ -70,22 +70,22 @@ type scene struct {
 	out *canvas
 
 	weather
-	slant float64 // 1 ピクセル落ちる間に横へ流れる量。wind に少しずつ近づく
-	cover float64 // 雪の積もり具合（0〜1）
-	chill float64 // 空の色の雪らしさ（0〜1）
-	gloom float64 // 空の色の雷雲らしさ（0〜1）
-	clear float64 // 空の晴れ具合（0〜1）
-	stir  float64 // 雨が水面を乱している度合い（0〜1）
-	swell float64 // 映り込みの揺れの位相。水面が乱れている間だけ進む
+	slant float64 // horizontal drift per vertical pixel; eases toward wind
+	cover float64 // snow accumulation (0..1)
+	chill float64 // snowy sky tint (0..1)
+	gloom float64 // thundercloud tint (0..1)
+	clear float64 // starry-sky clarity (0..1)
+	stir  float64 // how much rain disturbs water surfaces (0..1)
+	swell float64 // reflection ripple phase; advances while water is disturbed
 
 	time     float64
 	drops    []drop
 	splashes []splash
 	meteors  []meteor
 
-	nextWindow float64 // 次に窓の明かりが変わる時刻
-	nextBolt   float64 // 次に雷が落ちる時刻
-	nextMeteor float64 // 次に星が流れる時刻
+	nextWindow float64 // time of the next window-light toggle
+	nextBolt   float64 // time of the next lightning strike
+	nextMeteor float64 // time of the next shooting star
 	bolt       lightning
 }
 
@@ -125,7 +125,7 @@ func windSlant(wind int) float64 { return float64(wind) * 0.16 }
 func (s *scene) setWeather(now weather) {
 	before := s.weather
 	s.weather = now
-	before.wind = now.wind // 風が変わっても雷の間隔はそのまま
+	before.wind = now.wind // wind changes do not reset the lightning timer
 	if before != now {
 		s.nextBolt = s.time + s.firstBolt()
 	}
@@ -134,7 +134,7 @@ func (s *scene) setWeather(now weather) {
 	}
 }
 
-// summon は今の空に合わせて、雷を落とすか星を流す。
+// summon triggers a lightning bolt or a shooting star depending on the sky.
 func (s *scene) summon() {
 	if s.starry() {
 		s.launchMeteor()
@@ -143,7 +143,7 @@ func (s *scene) summon() {
 	}
 }
 
-// inherit は画面サイズが変わる前の、空模様と雪の積もり具合を引き継ぐ。
+// inherit carries over sky transitions and snow cover across resizes.
 func (s *scene) inherit(old *scene) {
 	s.cover, s.chill, s.gloom, s.clear, s.stir = old.cover, old.chill, old.gloom, old.clear, old.stir
 }
@@ -156,7 +156,7 @@ func (s *scene) targetDrops() int {
 	return int(math.Ceil(density * float64(s.w*s.h) / 1000))
 }
 
-// velocity は 1 秒あたりに横と縦へ進むピクセル数。
+// velocity returns horizontal and vertical speed in pixels per second.
 func (s *scene) velocity(d drop) (vx, vy float64) {
 	if !d.snow {
 		vy = 62 + 48*d.depth
@@ -164,7 +164,7 @@ func (s *scene) velocity(d drop) (vx, vy float64) {
 	}
 	vy = (10 + 9*d.depth) * flakeHaste[s.level]
 	if s.kind == kindRain {
-		vy *= 4 // 雨に変わったら、残った雪は早めに落としきる
+		vy *= 4 // clear out leftover flakes quickly after switching to rain
 	}
 	return s.slant * flakeDrift * vy, vy
 }
@@ -175,7 +175,7 @@ func (s *scene) newDrop() drop {
 		d.depth = -0.4
 		d.floor = s.ground
 	} else {
-		// 1 を超えた分は画面より手前に落ちるので、着地せずに画面の下へ抜ける
+		// Depth above 1 falls closer than the screen, so it exits off the bottom without landing.
 		d.depth = s.rng.Float64() * 1.35
 		d.floor = s.ground + 1 + int(d.depth*float64(s.h-s.ground-1))
 	}
@@ -202,7 +202,7 @@ func (s *scene) update(dt float64) {
 	s.stir = approach(s.stir, stir, dt/2)
 	s.swell += s.stir * dt
 	if s.openWater {
-		s.swell += dt * 0.5 // 海には雨がなくても波がある
+		s.swell += dt * 0.5 // the sea always has waves even without rain
 	}
 
 	alive := s.splashes[:0]
@@ -219,7 +219,7 @@ func (s *scene) updateDrops(dt float64) {
 	target := s.targetDrops()
 	for len(s.drops) < target {
 		d := s.newDrop()
-		d.y -= s.rng.Float64() * float64(s.h) // 増やした分が一列になって降ってこないように散らす
+		d.y -= s.rng.Float64() * float64(s.h) // stagger newly added drops so they do not fall in a band
 		s.drops = append(s.drops, d)
 	}
 	kept := s.drops[:0]
@@ -234,19 +234,19 @@ func (s *scene) updateDrops(dt float64) {
 			was := d.snow
 			d = s.newDrop()
 			if d.snow != was {
-				d.y -= s.rng.Float64() * float64(s.h) // 天気の変わり目も、一斉に降ってこないようにする
+				d.y -= s.rng.Float64() * float64(s.h) // stagger transitions between rain and snow too
 			}
 		}
 		kept = append(kept, d)
 	}
 	s.drops = kept
 	if extra := len(s.drops) - target; extra > 0 {
-		// 雨を弱めたときは、1 フレームに少しずつ減らす
+		// When easing off the weather, shed excess drops gradually each frame.
 		s.drops = s.drops[:len(s.drops)-min(extra, 1+extra/12)]
 	}
 }
 
-// land は着地したかを返し、雨粒ならしぶきを上げる。雪は音もなく消える。
+// land reports whether d reached its floor, spawning a splash for rain. Snow vanishes silently.
 func (s *scene) land(d drop) bool {
 	if int(d.y) < d.floor {
 		return false
@@ -265,7 +265,7 @@ func wrap(v, size float64) float64 {
 	return v
 }
 
-// nightTone は、できあがった絵をどれだけ暗くするかの対応表。
+// nightTone is the lookup table that dims the finished frame for night exposure.
 var nightTone = func() (tone [256]uint8) {
 	const exposure = 0.88
 	for v := range tone {
@@ -274,7 +274,7 @@ var nightTone = func() (tone [256]uint8) {
 	return tone
 }()
 
-// draw は奥から順に重ねて 1 フレームを作る。
+// draw composites one frame from back to front.
 func (s *scene) draw() *canvas {
 	copy(s.out.px, s.sky.px)
 	if s.chill > 0 || s.gloom > 0 {
@@ -316,10 +316,10 @@ func (s *scene) draw() *canvas {
 func (s *scene) drawClouds() {
 	for x := range s.w {
 		u := float64(x) + s.time*2.2
-		// 周期の違う波を重ねて、もこもこした下端を作る
+		// Sum waves of different periods for a billowing cloud bottom.
 		edge := float64(s.h)*0.11 + 2.6*math.Sin(u*0.07) + 1.9*math.Abs(math.Sin(u*0.19+1)) + 1.1*math.Sin(u*0.43)
-		edge += s.gloom * float64(s.h) * 0.05     // 雷雲は低く垂れ込める
-		edge -= s.clear * (float64(s.h)*0.2 + 10) // 晴れると上へ引いていく
+		edge += s.gloom * float64(s.h) * 0.05     // thunderclouds hang low
+		edge -= s.clear * (float64(s.h)*0.2 + 10) // clouds recede upward as the sky clears
 		lit := s.cloudFlash(x)
 		for y := range min(s.ground, max(0, int(edge)+3)) {
 			c := cloudDark
@@ -354,17 +354,17 @@ func (s *scene) drawNear() {
 	}
 }
 
-// drawGround は地面を描く。雪のない所は濡れた路面や水面で、地面より上に描いたものを
-// 上下反転して映し込む。
+// drawGround draws the ground. Uncovered areas are wet pavement or water that
+// mirror the scene above them vertically.
 func (s *scene) drawGround() {
-	ripple := math.Floor(s.swell*7) / 7 // コマ送りにして、ドット絵らしく揺らす
+	ripple := math.Floor(s.swell*7) / 7 // step animation for a pixel-art wobble
 	for y := s.ground; y < s.h; y++ {
 		down := y - s.ground
 		source := s.ground - 1 - int(float64(down)*s.mirror)
 		sway := int(math.Round(math.Sin(float64(y)*1.9+ripple*3.1) * (0.6 + float64(down)*0.09)))
 		for x := range s.w {
 			i := y*s.w + x
-			if s.solid[i] { // 街灯の土台など、地面に乗っているもの。drawNear で描いてある
+			if s.solid[i] { // objects standing on the ground (e.g. lamp bases) are already drawn by drawNear
 				continue
 			}
 			if c, ok := s.snowOnGround(x, y); ok {
@@ -397,9 +397,9 @@ func (s *scene) drawDrop(d drop) {
 		}
 		a := alpha
 		if i >= (length+1)/2 {
-			a *= 0.5 // 尾は薄く
+			a *= 0.5 // fade the tail
 		}
-		// 光の中を通る雨粒は明るく見える
+		// Drops passing through light glow brighter.
 		s.out.blend(x, y, color, math.Min(0.95, a+s.glow.at(x, y).luma()*1.3))
 	}
 }
@@ -409,7 +409,7 @@ func (s *scene) drawSplashes() {
 		life := p.age / p.lifetime()
 		alpha := 0.55 * (1 - life*life)
 		if p.puddle {
-			// 平たい輪が広がる波紋
+			// expanding flat ripple ring
 			radius := 1 + int(life*4)
 			s.out.blend(p.x-radius, p.y, rainNear, alpha)
 			s.out.blend(p.x+radius, p.y, rainNear, alpha)
@@ -421,7 +421,7 @@ func (s *scene) drawSplashes() {
 			}
 			continue
 		}
-		// 左右に跳ねる王冠
+		// splash crown kicking out to the sides
 		switch {
 		case life < 0.33:
 			s.out.blend(p.x, p.y, rainNear, alpha)

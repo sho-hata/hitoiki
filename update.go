@@ -30,13 +30,13 @@ const (
 	updateNotice  = "update available: hitoiki -update"
 )
 
-// 更新まわりの表示は、-lang によらず英語だけにする。
+// Update-related output is always in English regardless of -lang.
 
-// updater は新しいリリースを確かめて、実行ファイルを入れ替える。
+// updater checks for newer releases and replaces the running executable.
 type updater struct {
-	releases     string // リリースページの URL
-	current      string // 動いている版。リリースから作ったものでなければ vX.Y.Z の形にならない
-	executable   string // 入れ替える実行ファイル。シンボリックリンクは解決しておく
+	releases     string // releases page URL
+	current      string // running version; non-release builds do not match vX.Y.Z
+	executable   string // executable to replace, with symlinks resolved
 	goos, goarch string
 	out          io.Writer
 	run          func(name string, args ...string) error
@@ -65,7 +65,7 @@ func newUpdater() (*updater, error) {
 	}, nil
 }
 
-// currentVersion は、go がタグから実行ファイルに埋め込んだ版。
+// currentVersion returns the version Go embedded from the module tag.
 func currentVersion() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
@@ -76,7 +76,7 @@ func currentVersion() string {
 
 var releaseVersion = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 
-// parseVersion は vX.Y.Z を数にする。開発中のビルドやプレリリースは ok が false になる。
+// parseVersion parses vX.Y.Z into numbers; development and prerelease builds return ok=false.
 func parseVersion(version string) (numbers []int, ok bool) {
 	match := releaseVersion.FindStringSubmatch(version)
 	if match == nil {
@@ -92,13 +92,13 @@ func parseVersion(version string) (numbers []int, ok bool) {
 	return numbers, true
 }
 
-// newer は、動いている版より新しいリリースがあればその版を、なければ空文字を返す。
+// newer returns the latest release tag if it is newer than the running version, or "".
 func (u *updater) newer() (string, error) {
 	current, ok := parseVersion(u.current)
 	if !ok {
 		return "", errors.New("this is a development build, so it cannot be updated")
 	}
-	// API は回数の制限が厳しいので、最新のリリースへの転送先から版を読む
+	// Read the tag from the /releases/latest redirect to avoid tight API rate limits.
 	client := &http.Client{
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -119,7 +119,7 @@ func (u *updater) newer() (string, error) {
 	return tag, nil
 }
 
-// update は、新しいリリースがあれば入れ替える。
+// update installs a newer release if one is available.
 func (u *updater) update() error {
 	tag, err := u.newer()
 	if err != nil {
@@ -130,7 +130,7 @@ func (u *updater) update() error {
 		return nil
 	}
 	fmt.Fprintf(u.out, "Updating from %s to %s...\n", u.current, tag)
-	// Homebrew で入れたものを直接書き換えると、Homebrew の記録と食い違ってしまう
+	// Overwriting a Homebrew-managed binary directly would put Homebrew's records out of sync.
 	if prefix, _, ok := strings.Cut(filepath.ToSlash(u.executable), "/Cellar/"); ok {
 		brew := prefix + "/bin/brew"
 		if err := u.run(brew, "update"); err != nil {
@@ -152,7 +152,7 @@ func (u *updater) update() error {
 	return nil
 }
 
-// download は配布物を取ってきて、SHA256SUMS と照らし合わせてから実行ファイルを取り出す。
+// download fetches the release archive, verifies it against SHA256SUMS, and extracts the binary.
 func (u *updater) download(tag string) ([]byte, error) {
 	extension, name := ".zip", "hitoiki"
 	switch u.goos {
@@ -241,8 +241,8 @@ func untar(archive []byte, name string) ([]byte, error) {
 	}
 }
 
-// replace は実行ファイルを binary に入れ替える。途中で失敗しても元のファイルが残るよう、
-// 同じディレクトリに書き終えてから名前を変える。
+// replace swaps the executable with binary by writing to a temp file in the
+// same directory and renaming it, leaving the original intact on failure.
 func (u *updater) replace(binary []byte) error {
 	file, err := os.CreateTemp(filepath.Dir(u.executable), ".hitoiki-*")
 	if err != nil {
@@ -259,8 +259,8 @@ func (u *updater) replace(binary []byte) error {
 	if u.goos != "windows" {
 		return os.Rename(file.Name(), u.executable)
 	}
-	// Windows では動いている実行ファイルを上書きも削除もできないが、名前は変えられる。
-	// 残った .old は次の更新で上書きする
+	// Windows cannot overwrite or delete a running executable, but it can rename it.
+	// Any leftover .old file is overwritten on the next update.
 	old := u.executable + ".old"
 	if err := os.Rename(u.executable, old); err != nil {
 		return err
@@ -271,8 +271,7 @@ func (u *updater) replace(binary []byte) error {
 	return nil
 }
 
-// updateText は新しい版 tag のお知らせ。まだ見つかっていないか、cols に収まらなければ
-// 空にする。
+// updateText returns the update notice for tag, or "" if none was found or it does not fit in cols.
 func updateText(tag string, cols int) string {
 	if tag == "" || hudColumn+textWidth(updateNotice) > cols {
 		return ""
@@ -280,8 +279,8 @@ func updateText(tag string, cols int) string {
 	return updateNotice
 }
 
-// watchForUpdate は新しい版を裏で 1 回だけ確かめ、あればその版を流す。景色を眺めるのに
-// 関係ないので、確かめられなくても何も言わない。
+// watchForUpdate checks for a newer release once in the background and sends its
+// tag if found. Errors are silently ignored since they do not affect watching the scene.
 func watchForUpdate(getenv func(string) string) <-chan string {
 	found := make(chan string, 1)
 	if getenv(noUpdateCheck) != "" {

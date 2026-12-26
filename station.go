@@ -34,40 +34,40 @@ var (
 	signalColors = []rgb{hex(0x4fa083), hex(0x4fa083), hex(0xa84848), hex(0xb08a4a)}
 )
 
-// livery は通勤電車の配色。上から順に並べる。
+// livery describes a commuter train color scheme from top to bottom.
 type livery struct {
-	trim  rgb // 屋根のすぐ下
-	upper rgb // 窓まわり
-	band  rgb // 窓の下の帯
-	line  rgb // 帯の下側の線
-	lower rgb // 裾
+	trim  rgb // just below the roof
+	upper rgb // window area
+	band  rgb // stripe below the windows
+	line  rgb // accent line below the stripe
+	lower rgb // lower body
 }
 
-// steelCar は、銀色のステンレスの車体に帯を巻いた配色。
+// steelCar builds a livery with stripes wrapped around a stainless-steel body.
 func steelCar(band, line rgb) livery {
 	return livery{band, carSteel, band, line, carSteel}
 }
 
-// liveries は、実際に走っている電車の色を夜らしく沈めたもの。同じ駅に並ぶように、
-// 地域ごとに分けてある。
+// liveries holds real commuter-train color schemes toned down for night,
+// grouped by region so trains from the same area appear together.
 var liveries = [][]livery{
-	{ // 首都圏
-		steelCar(hex(0x7d9c45), hex(0x7d9c45)), // 山手線
-		steelCar(hex(0xb8662f), hex(0xb8662f)), // 中央線快速
-		steelCar(hex(0x3f8fb0), hex(0x3f8fb0)), // 京浜東北線
-		steelCar(hex(0xb39a3c), hex(0xb39a3c)), // 中央・総武線各駅停車
-		steelCar(hex(0xb0653a), hex(0x3f7a55)), // 東海道線の湘南色
+	{ // Greater Tokyo
+		steelCar(hex(0x7d9c45), hex(0x7d9c45)), // Yamanote Line
+		steelCar(hex(0xb8662f), hex(0xb8662f)), // Chuo Line Rapid
+		steelCar(hex(0x3f8fb0), hex(0x3f8fb0)), // Keihin-Tohoku Line
+		steelCar(hex(0xb39a3c), hex(0xb39a3c)), // Chuo-Sobu Line Local
+		steelCar(hex(0xb0653a), hex(0x3f7a55)), // Tokaido Line (Shonan livery)
 	},
-	{ // 関西
-		{hex(0x99917f), hex(0x5e2a34), hex(0x5e2a34), hex(0x5e2a34), hex(0x5e2a34)}, // 阪急のマルーン
-		{hex(0x265243), hex(0x265243), hex(0x7d9c45), hex(0x848da4), hex(0x848da4)}, // 京阪
-		steelCar(hex(0xb8662f), hex(0x5d4038)),                                      // 大阪環状線
-		steelCar(hex(0x2b4585), hex(0xb8662f)),                                      // JR 京都線・神戸線
-		steelCar(hex(0x3468ac), hex(0xb8662f)),                                      // 南海
+	{ // Kansai
+		{hex(0x99917f), hex(0x5e2a34), hex(0x5e2a34), hex(0x5e2a34), hex(0x5e2a34)}, // Hankyu maroon
+		{hex(0x265243), hex(0x265243), hex(0x7d9c45), hex(0x848da4), hex(0x848da4)}, // Keihan
+		steelCar(hex(0xb8662f), hex(0x5d4038)),                                      // Osaka Loop Line
+		steelCar(hex(0x2b4585), hex(0xb8662f)),                                      // JR Kyoto / Kobe Line
+		steelCar(hex(0x3468ac), hex(0xb8662f)),                                      // Nankai
 	},
 }
 
-// at は、高さ v（0〜1）の所の色。
+// at returns the livery color at normalized height v (0..1).
 func (l livery) at(v float64) rgb {
 	switch {
 	case v > 0.86:
@@ -82,26 +82,27 @@ func (l livery) at(v float64) rgb {
 	return l.lower
 }
 
-// 駅は、線路をまたぐ橋の上から見下ろした構図。奥行きのある物は、列車の幅の半分を 1 と
-// する単位で (横, 高さ, 奥行き) を決め、画面へ投影する。奥行きは画面の下端が nearest で、
-// 画面の大きさによらない。
+// The station is viewed from an overpass looking down over the tracks.
+// 3D objects are positioned in (across, height, depth) units where 1 is half
+// a train's width, then projected to screen coordinates. Depth equals nearest
+// at the bottom edge of the screen regardless of screen size.
 const (
 	nearest   = 36.0
-	gauge     = 0.5 // レールの間隔の半分
+	gauge     = 0.5 // half the distance between rails
 	carHeight = 2.7
 	carLength = 13.0
 )
 
-// track は、奥行き z での横の位置を返す線路。
+// track returns the horizontal position of a track at depth z.
 type track func(z float64) float64
 
-// straight は消失点へ向かうまっすぐな線路。
+// straight is a straight track heading toward the vanishing point.
 func straight(across float64) track { return func(float64) float64 { return across } }
 
-// veer は、奥行き from から左へ分かれて、別の方角へ向かう線路。
+// veer is a track that branches left from depth from toward another heading.
 func veer(across, from, slope float64) track {
 	return func(z float64) float64 {
-		const ease = 14 // 分かれぎわの曲線の長さ
+		const ease = 14 // length of the transition curve
 		past := math.Max(0, z-from)
 		if past < ease {
 			return across - slope*past*past/(2*ease)
@@ -110,7 +111,7 @@ func veer(across, from, slope float64) track {
 	}
 }
 
-// crossover は、奥行き from から to の間で a から b へ移る渡り線。
+// crossover transitions smoothly from track a to track b between depths from and to.
 func crossover(a, b track, from, to float64) track {
 	return func(z float64) float64 {
 		u := clamp01((z - from) / (to - from))
@@ -118,20 +119,20 @@ func crossover(a, b track, from, to float64) track {
 	}
 }
 
-// yard は、駅を見下ろす視点。
+// yard holds the camera looking down over the railway station.
 type yard struct {
 	*scenery
-	vanish float64 // 消失点の列
-	flip   bool    // 左右を裏返す
-	eye    float64 // 目の高さ
+	vanish float64 // vanishing-point column
+	flip   bool    // mirror horizontally
+	eye    float64 // camera height
 }
 
-// scaleAt は、奥行き z での 1 単位のピクセル数。
+// scaleAt returns pixels per world unit at depth z.
 func (g yard) scaleAt(z float64) float64 {
 	return float64(g.h-g.ground) / g.eye * nearest / z
 }
 
-// project は、奥行き z、横 across、高さ up の点を画面に写す。
+// project maps a world point (across, up, z) to screen coordinates.
 func (g yard) project(across, up, z float64) (x, y float64) {
 	scale := g.scaleAt(z)
 	x = g.vanish + across*scale
@@ -141,19 +142,19 @@ func (g yard) project(across, up, z float64) (x, y float64) {
 	return x, float64(g.ground) + (g.eye-up)*scale
 }
 
-// depthAt は、地面の行 y の奥行き。
+// depthAt returns the depth z corresponding to ground row y.
 func (g yard) depthAt(y int) float64 {
 	return nearest * float64(g.h-g.ground) / (float64(y-g.ground) + 0.5)
 }
 
-// span は、across から前後 half の幅を行 y の列の範囲にする。
+// span converts a horizontal interval [across-half, across+half] at depth z to screen columns.
 func (g yard) span(across, half, z float64) (from, to int) {
 	a, _ := g.project(across-half, 0, z)
 	b, _ := g.project(across+half, 0, z)
 	return int(math.Round(math.Min(a, b))), int(math.Round(math.Max(a, b)))
 }
 
-// buildStation は、線路の分かれていく夜の駅。ホームに屋根が掛かり、列車が休んでいる。
+// buildStation builds a night railway station with branching tracks, a covered platform, and parked trains.
 func (t *scenery) buildStation(rng *rand.Rand) {
 	t.buildTown(rng, 0.22, 0.42, 0.06, []rgb{farWall})
 	t.buildTown(rng, 0.17, 0.35, 0.22, nearWalls)
@@ -161,11 +162,11 @@ func (t *scenery) buildStation(rng *rand.Rand) {
 		scenery: t,
 		vanish:  float64(t.w) * 0.6,
 		flip:    rng.IntN(2) == 0,
-		eye:     math.Max(8, math.Min(12, float64(t.h-t.ground)/5.5)), // 狭い画面では寄って見る
+		eye:     math.Max(8, math.Min(12, float64(t.h-t.ground)/5.5)), // zoom in closer on short screens
 	}
 	t.mirror = float64(t.ground) / float64(t.h-t.ground) * 0.95
 
-	// 右の束はまっすぐホームへ、左の束は途中から左へ分かれていく
+	// The right bundle runs straight to the platform; the left bundle veers off to the left.
 	tracks := []track{
 		veer(-19.5, 38, 0.42), veer(-15, 45, 0.36), veer(-10.5, 54, 0.28),
 		straight(-4.5), straight(0), straight(4.7), straight(11.9), straight(16.4),
@@ -188,7 +189,7 @@ func (t *scenery) buildStation(rng *rand.Rand) {
 	t.buildViaduct(rng)
 }
 
-// layBallast は、砂利に水たまりと雑草の混じった地面を敷く。
+// layBallast lays gravel ballast mixed with puddles and weeds.
 func (g yard) layBallast(rng *rand.Rand) {
 	phase := rng.Float64() * 7
 	for y := g.ground; y < g.h; y++ {
@@ -208,7 +209,7 @@ func (g yard) layBallast(rng *rand.Rand) {
 				c, gloss = weeds, 0.04
 			case patch < -1.2:
 				gloss, water = 0.55, true
-			case snowNoise(x*5, y*7) > 0.62: // 砂利のざらつき
+			case snowNoise(x*5, y*7) > 0.62: // gravel texture
 				c = mix(c, trackBed, 0.5)
 			}
 			g.setFloor(x, y, c, gloss, water)
@@ -216,12 +217,12 @@ func (g yard) layBallast(rng *rand.Rand) {
 	}
 }
 
-// layBed は道床と枕木を敷く。
+// layBed lays the track bed and sleepers.
 func (g yard) layBed(line track) {
 	for y := g.ground; y < g.h; y++ {
 		z := g.depthAt(y)
 		from, to := g.span(line(z), 0.95, z)
-		// 枕木は 1.6 単位ごと。遠くて 1 本ずつ描けない所では、道床の色だけにする
+		// Sleepers are spaced every 1.6 units; fall back to solid track bed where too distant to resolve.
 		c := trackBed
 		if pitch := 1.6 * float64(y-g.ground) / z; pitch >= 2 && math.Mod(z, 1.6)/1.6 < 0.5 {
 			c = sleeper
@@ -232,7 +233,7 @@ func (g yard) layBed(line track) {
 	}
 }
 
-// layRails は 2 本のレールを敷く。遠くでは 1 本に見える。
+// layRails lays two steel rails, merging into one in the distance.
 func (g yard) layRails(line track) {
 	for _, side := range []float64{-gauge, gauge} {
 		last := 0
@@ -242,7 +243,7 @@ func (g yard) layRails(line track) {
 			if y == g.ground+1 {
 				last = x
 			}
-			// 行の間で横にずれた分も塗って、途切れないようにする
+			// Fill horizontal steps between rows so the rail stays continuous.
 			step := 1
 			if last > x {
 				step = -1
@@ -263,21 +264,21 @@ func (g yard) layRail(x, y int, z float64) {
 	}
 }
 
-// prop は、駅に立つ物。near から far までの奥行きを持ち、奥から順に薄く切って描く。
+// prop is a 3D object in the station spanning [near, far], sliced and drawn back to front.
 type prop struct {
 	near, far float64
-	across    float64 // near での横の位置。中心に近い物ほど手前に重なる
+	across    float64 // horizontal position at near; closer to center draws on top
 	draw      func(z float64, face bool)
 }
 
-// render は、props を奥から順に重ねて描く。
+// render paints props back to front in depth slices.
 func (g yard) render(props []prop) {
 	slices.SortStableFunc(props, func(a, b prop) int {
 		return cmp.Compare(math.Abs(b.across), math.Abs(a.across))
 	})
 	const slice = 1.0 / 48
 	for scale := 0.0; scale < g.scaleAt(nearest*0.7); scale += slice {
-		z := g.scaleAt(1) / (scale + slice) // scaleAt の逆
+		z := g.scaleAt(1) / (scale + slice) // inverse of scaleAt
 		for _, p := range props {
 			if last := g.scaleAt(p.near); g.scaleAt(p.far) <= scale+slice && scale < last {
 				face := scale+slice >= last
@@ -291,8 +292,9 @@ func (g yard) render(props []prop) {
 	}
 }
 
-// box は、線路に沿って奥へ延びる四角い物の、断面の大きさと塗り方。v は高さ（0〜1）、
-// u は横の位置（-1〜1）、along は手前の端からの長さ。
+// box describes the cross-section and shading of a rectangular object extruded
+// along a track: v is height (0..1), u is width (-1..1), and along is distance
+// from the near end.
 type box struct {
 	half, height float64
 	roof         func(along, u float64) rgb
@@ -317,7 +319,7 @@ func (g yard) boxProp(line track, near, far float64, b box) prop {
 			}
 			return
 		}
-		// 線路を手前へ延ばした先が目の左右どちらを通るかで、見える側面が決まる
+		// Which side face is visible depends on which side of the eye the track tangent passes.
 		slope := line(z+0.5) - line(z-0.5)
 		edge, inward := from, 1
 		if leftOfEye := center-slope*z < 0; leftOfEye != g.flip {
@@ -334,7 +336,7 @@ func (g yard) boxProp(line track, near, far float64, b box) prop {
 	}}
 }
 
-// train は、cars 両の列車。lit なら車内と前照灯がともっている。
+// train builds a multi-car train; when lit, interior lights and headlights are on.
 func (g yard) train(on track, near float64, cars int, paint livery, lit bool) prop {
 	glass := carWindow
 	if lit {
@@ -377,7 +379,7 @@ func (g yard) train(on track, near float64, cars int, paint livery, lit bool) pr
 				return taillight.scale(0.8)
 			case v > 0.48 && v < 0.88 && side < 0.85:
 				if paint.upper != carSteel && side > 0.2 && side < 0.42 {
-					return paint.upper // 塗装した車両の前面は、窓が 3 枚に分かれている
+					return paint.upper // painted trains have a three-pane windshield
 				}
 				return mix(carWindow, glass, 0.35)
 			case v > 0.86:
@@ -388,14 +390,14 @@ func (g yard) train(on track, near float64, cars int, paint livery, lit bool) pr
 	})
 }
 
-// platform は、屋根の下に明かりの並ぶホーム。
+// platform builds a station platform with a lit canopy.
 func (g yard) platform(line track, near, far float64) []prop {
 	const deck, eaves = 0.9, 4.0
 	open := g.boxProp(line, near, far, box{
 		half: 2.3, height: deck,
 		roof: func(_, u float64) rgb {
 			if math.Abs(u) > 0.7 && math.Abs(u) < 0.85 {
-				return hex(0x8a7b55) // 点字ブロック
+				return hex(0x8a7b55) // tactile paving
 			}
 			return platformTop
 		},
@@ -428,9 +430,9 @@ func (g yard) platform(line track, near, far float64) []prop {
 			c := inside(2, v)
 			switch aside := math.Abs(u); {
 			case v > 0.8 || v < deck/eaves:
-			case aside < 0.1: // 柱
+			case aside < 0.1: // pillar
 				return canopy
-			case v < 0.6 && (math.Abs(u+0.55) < 0.12 || math.Abs(u-0.3) < 0.12): // 列車を待つ人
+			case v < 0.6 && (math.Abs(u+0.55) < 0.12 || math.Abs(u-0.3) < 0.12): // waiting passengers
 				return carWindow
 			default:
 				c = mix(c, canopy, 0.25+0.4*aside)
@@ -441,7 +443,7 @@ func (g yard) platform(line track, near, far float64) []prop {
 	return []prop{open, covered}
 }
 
-// shed は、窓の並ぶ車庫。
+// shed builds a train depot with rows of lit windows.
 func (g yard) shed(line track, near, far float64) prop {
 	wall := func(at, v float64) rgb {
 		if v > 0.35 && v < 0.65 && math.Mod(at+100, 3) > 1.4 {
@@ -462,7 +464,7 @@ func (g yard) shed(line track, near, far float64) prop {
 	})
 }
 
-// gantry は、左右の柱のあいだに梁を渡した架線柱。
+// gantry builds an overhead catenary gantry spanning left and right masts.
 func (g yard) gantry(z, left, right float64, tracks []track) prop {
 	const height = 6.2
 	return prop{z, z, 1000, func(float64, bool) {
@@ -479,7 +481,7 @@ func (g yard) gantry(z, left, right float64, tracks []track) prop {
 		from, to := int(math.Min(a, b)), int(math.Max(a, b))
 		c := mix(mast, farWall, clamp01(z/330))
 		g.fill(from, int(y), to-from+1, 1, c)
-		if g.scaleAt(z) > 2.5 { // 近くの梁はトラスに見える
+		if g.scaleAt(z) > 2.5 { // render nearby beams as open trusses
 			g.fill(from, int(y)+3, to-from+1, 1, c)
 			for x := from; x <= to; x += 4 {
 				g.paint(x+1, int(y)+1, c)
@@ -494,7 +496,7 @@ func (g yard) gantry(z, left, right float64, tracks []track) prop {
 	}}
 }
 
-// floodlight は、構内を照らす背の高い照明塔。
+// floodlight builds a tall yard lighting tower.
 func (g yard) floodlight(z, across float64) prop {
 	return prop{z, z, across, func(float64, bool) {
 		x, top := g.project(across, g.eye+3.5, z)
@@ -511,7 +513,7 @@ func (g yard) floodlight(z, across float64) prop {
 	}}
 }
 
-// signal は、線路脇の信号機。
+// signal builds a trackside signal post.
 func (g yard) signal(rng *rand.Rand, z, across float64) prop {
 	c := signalColors[rng.IntN(len(signalColors))]
 	return prop{z, z, across, func(float64, bool) {
@@ -555,8 +557,8 @@ func (g yard) placeProps(rng *rand.Rand, tracks []track) {
 	g.render(props)
 }
 
-// buildTown は、高架の向こうに街並みを作る。low と high はビルの高さの幅、lit は
-// 明かりの残る窓の割合。
+// buildTown adds a distant city skyline beyond the viaduct; low and high set the
+// building height range and lit is the fraction of lit windows.
 func (t *scenery) buildTown(rng *rand.Rand, low, high, lit float64, walls []rgb) {
 	for x := -rng.IntN(8); x < t.w; {
 		width := 7 + rng.IntN(12)
@@ -575,11 +577,11 @@ func (t *scenery) buildTown(rng *rand.Rand, low, high, lit float64, walls []rgb)
 	}
 }
 
-// buildViaduct は、線路の向こうを横切る高架。ときどき列車が通る。
+// buildViaduct builds an elevated viaduct behind the tracks where trains pass occasionally.
 func (t *scenery) buildViaduct(rng *rand.Rand) {
 	deck := t.ground - max(3, t.ground/8)
 	t.viaduct = deck
-	put := func(x, y int, c rgb) { // 手前にある照明塔などは塗りつぶさない
+	put := func(x, y int, c rgb) { // do not paint over foreground props like floodlights
 		if t.near.inside(x, y) && !t.solid[y*t.w+x] {
 			t.paint(x, y, c)
 		}
@@ -600,9 +602,9 @@ func (t *scenery) buildViaduct(rng *rand.Rand) {
 	}
 }
 
-// drawPassingTrain は、高架の上を右へ左へ通り過ぎる新幹線を描く。白い車体に青い帯の
-// 東海道新幹線の色。動く物の細かい明暗はちらついて見えるので、窓は 1 両にひと続きの
-// 帯にし、遠くの物らしく夜の色に沈める。
+// drawPassingTrain draws a Tokaido Shinkansen (white body, blue stripe) passing
+// back and forth across the viaduct. Fine contrast on moving objects flickers, so
+// each car's windows are drawn as a continuous band toned down for distance and night.
 func (s *scene) drawPassingTrain() {
 	if s.viaduct == 0 {
 		return
@@ -618,7 +620,7 @@ func (s *scene) drawPassingTrain() {
 		if int(trip)%2 == 1 {
 			x = s.w - 1 - x
 		}
-		end := min(i, length-1-i) // 前後の端からの長さ
+		end := min(i, length-1-i) // distance from the nearer end of the train
 		top := min(height, 1+(end+1)*height/nose)
 		for up := 1; up <= top; up++ {
 			y := s.viaduct - up

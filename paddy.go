@@ -17,7 +17,7 @@ var (
 	seedling   = hex(0x3a5a50)
 )
 
-const poleSpan = 38 // 電柱の間隔
+const poleSpan = 38 // spacing between utility poles
 
 var farmhouse = sprite{
 	"........TTTTT........",
@@ -32,7 +32,7 @@ var farmhouse = sprite{
 	"..ppppppppppppppppp..",
 }
 
-// buildPaddy は、山に囲まれた水田。農家と杉、電柱が並ぶ。
+// buildPaddy builds mountain-ringed rice paddies with farmhouses, cedars, and utility poles.
 func (t *scenery) buildPaddy(rng *rand.Rand) {
 	t.raiseMountains(rng, 0.66, 1.3, farMountain)
 	t.raiseMountains(rng, 0.42, 0.8, nearMountain)
@@ -52,7 +52,7 @@ func (t *scenery) buildPaddy(rng *rand.Rand) {
 	for i := range max(1, t.w/160) {
 		x := i*160 + min(160, t.w)*7/10 + rng.IntN(6)
 		for v := (x - t.poleAt) % poleSpan; v < 11 || v > poleSpan-6; v = (x - t.poleAt) % poleSpan {
-			x++ // 電柱と重ならない所まで寄せる
+			x++ // nudge clear of the utility pole
 		}
 		t.placeLamp(x)
 		t.placeVendingMachine(x + 6)
@@ -60,8 +60,8 @@ func (t *scenery) buildPaddy(rng *rand.Rand) {
 	t.floodPaddies(rng)
 }
 
-// raiseMountains は三角波を重ねて山並みを作る。height は地平線からの高さ、
-// scale は山の幅の倍率。
+// raiseMountains layers triangle waves into a mountain range. height is the
+// fraction of the horizon height; scale stretches the mountain width.
 func (t *scenery) raiseMountains(rng *rand.Rand, height, scale float64, c rgb) {
 	var phase [3]float64
 	for i := range phase {
@@ -74,7 +74,7 @@ func (t *scenery) raiseMountains(rng *rand.Rand, height, scale float64, c rgb) {
 		rise := float64(t.ground) * height * (0.35 + 0.65*peak)
 		top := t.ground - int(rise)
 		t.paintFar(x, top, c)
-		// 高い所ほど深く雪をかぶる
+		// Higher peaks accumulate deeper snow.
 		for d := range int(rise * 0.35 * peak) {
 			fade := 1 - float64(d)/(rise*0.35*peak)
 			t.farSnow = append(t.farSnow, farSnow{x, top + d, dither(fade*0.6, 5, x, top+d)})
@@ -89,18 +89,18 @@ func (t *scenery) plantCedars(rng *rand.Rand, x, count int) {
 	}
 }
 
-// plantCedar は x を幹の中心に、裾が左右に spread ピクセルほど広がる杉を植える。
+// plantCedar plants a cedar centered at x, spreading roughly spread pixels to each side at the base.
 func (t *scenery) plantCedar(x, height, spread int) {
 	for i := range height {
 		half := i * spread / height
 		if i%3 == 2 {
-			half++ // 枝の段々
+			half++ // tiered branches
 		}
 		t.fill(x-half, t.ground-height+i, half*2+1, 1, mix(cedar, skyBands[5], 0.12*float64(i%3/2)))
 	}
 }
 
-// stringPoles は電柱を並べ、たるんだ電線でつなぐ。
+// stringPoles places utility poles connected by sagging wires.
 func (t *scenery) stringPoles(rng *rand.Rand) {
 	top := t.ground - max(6, min(26, t.ground*11/20))
 	t.poleAt = rng.IntN(poleSpan) - poleSpan
@@ -117,11 +117,11 @@ func (t *scenery) stringPoles(rng *rand.Rand) {
 	}
 }
 
-// floodPaddies は、あぜで区切られた水田に苗を並べる。奥の一点に向かって
-// すぼまる線を引いて、遠近を付ける。
+// floodPaddies fills ridged rice paddies with rows of seedlings, using lines
+// converging toward a vanishing point for perspective.
 func (t *scenery) floodPaddies(rng *rand.Rand) {
 	depth := t.h - t.ground
-	t.mirror = float64(t.ground) / float64(depth) * 0.95 // 空までまるごと映す
+	t.mirror = float64(t.ground) / float64(depth) * 0.95 // reflect the entire sky
 	vanish := float64(t.w)*(0.35+0.3*rng.Float64()) + 0.5
 	ridges := map[int]bool{}
 	for row, gap := 5, 7; row < depth; row, gap = row+gap, gap*3/2+1 {
@@ -131,14 +131,14 @@ func (t *scenery) floodPaddies(rng *rand.Rand) {
 		down := y - t.ground
 		scale := float64(down+8) / 8
 		for x := range t.w {
-			// 消失点から広がる線までの、横の距離
+			// Horizontal distance to the nearest perspective line from the vanishing point.
 			toLine := func(spacing float64) float64 {
 				u := (float64(x) - vanish) / (spacing * scale)
 				return math.Abs(u-math.Round(u)) * spacing * scale
 			}
 			planted := down%2 == 0
 			if down > 9 {
-				planted = down%3 > 0 // 手前の苗は縦に 2 ピクセル
+				planted = down%3 > 0 // foreground seedlings are 2 pixels tall
 			}
 			switch {
 			case down < 2 || ridges[down] || toLine(19) < 0.7+float64(down)*0.05:

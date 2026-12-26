@@ -8,29 +8,29 @@ import (
 )
 
 const (
-	enterScreen = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J" // 代替画面・カーソル非表示・自動折り返しなし
+	enterScreen = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J" // alt screen, hide cursor, disable wrap, clear
 	leaveScreen = "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l"
 
 	hudColumn = 1
-	hudInk    = 0.42 // 文字の濃さ（0 で背景に溶け、1 で hudColor そのもの）
+	hudInk    = 0.42 // text opacity (0 blends into background, 1 is full hudColor)
 )
 
 var hudColor = hex(0xcfe0ff)
 
-// cell は 1 文字分の表示。char が 0 なら上下 2 ピクセルのドット絵、
-// それ以外なら文字で、top を文字色、bottom を背景色に使う。
+// cell represents one terminal cell. When char is 0 it holds two vertical
+// pixels; otherwise it displays char with top as foreground and bottom as background.
 type cell struct {
 	top, bottom rgb
 	char        rune
 }
 
 const (
-	wideTail = -1 // 全角文字の右半分。左半分と一緒に描かれる
-	unknown  = -2 // 画面に何が出ているか分からない
+	wideTail = -1 // trailing half of a wide character, drawn together with its leading cell
+	unknown  = -2 // cell contents on screen are unknown
 )
 
-// renderer は canvas を端末に描く。1 セルを上下 2 ピクセルとして使い、
-// 前のフレームから変わったセルだけを書き出す。
+// renderer draws a canvas to the terminal using two vertical pixels per cell,
+// emitting only cells that changed since the previous frame.
 type renderer struct {
 	out       io.Writer
 	trueColor bool
@@ -49,9 +49,9 @@ func (r *renderer) resize(cols, rows int) {
 	r.buf = append(r.buf[:0], "\x1b[0m\x1b[2J"...)
 }
 
-// draw は 1 フレームを書き出す。hud の各行は、最後の行が最下行に来るように重ねる。
+// draw writes one frame. hud lines are overlaid so the last line sits on the bottom row.
 func (r *renderer) draw(c *canvas, hud ...string) error {
-	r.buf = append(r.buf, "\x1b[?2026h"...) // 同期出力。対応端末ではちらつかない
+	r.buf = append(r.buf, "\x1b[?2026h"...) // synchronized output to prevent flicker on supporting terminals
 	var pen cell
 	penSet := false
 	for row := range r.rows {
@@ -99,8 +99,8 @@ func (r *renderer) draw(c *canvas, hud ...string) error {
 			}
 		}
 	}
-	// 日本語入力の変換中の文字は、端末がカーソルの位置に描く（カーソルを隠していても）。
-	// 絵の上を飛び回らないよう、カーソルはいつも右下の隅に置いておく。
+	// Terminals draw IME preedit text at the cursor even when the cursor is hidden.
+	// Keep the cursor parked in the bottom-right corner so it does not jump across the art.
 	r.moveTo(r.rows-1, r.cols-1)
 	r.buf = append(r.buf, "\x1b[?2026l"...)
 
@@ -109,8 +109,8 @@ func (r *renderer) draw(c *canvas, hud ...string) error {
 	return err
 }
 
-// overlay は line に hud の文字を重ねる。目立たないよう、背景は絵の色のままにして
-// 文字もその色に寄せる。空白のセルには絵がそのまま見える。
+// overlay places hud text onto line. To keep it unobtrusive, the background stays
+// the art's color and the foreground is tinted toward it; spaces leave the art untouched.
 func overlay(line []cell, hud string) {
 	col := hudColumn
 	for _, char := range hud {
@@ -139,7 +139,7 @@ func (r *renderer) moveTo(row, col int) {
 	r.buf = append(r.buf, 'H')
 }
 
-// color は SGR の色指定を書く。base は 38（文字色）か 48（背景色）。
+// color writes an SGR color escape; base is 38 (foreground) or 48 (background).
 func (r *renderer) color(base int64, c rgb) {
 	r.buf = append(r.buf, "\x1b["...)
 	r.buf = strconv.AppendInt(r.buf, base, 10)
@@ -157,7 +157,7 @@ func (r *renderer) color(base int64, c rgb) {
 	r.buf = append(r.buf, 'm')
 }
 
-// to256 は xterm 256 色のうち、6×6×6 キューブとグレースケールから一番近い色を選ぶ。
+// to256 picks the closest color in the xterm 256-color 6x6x6 cube and grayscale ramp.
 func to256(c rgb) int {
 	levels := [6]int{0, 95, 135, 175, 215, 255}
 	nearest := func(v uint8) int {
@@ -184,8 +184,9 @@ func to256(c rgb) int {
 
 func abs(v int) int { return max(v, -v) }
 
-// runeWidth は表示幅。HUD には ASCII と矢印、漢字・かなしか出さない。矢印の幅は
-// 端末の設定によるが、絵に使う ▀ と同じ扱いなので、絵が崩れない端末なら 1 になる。
+// runeWidth returns the display width of r. The HUD only emits ASCII, arrows, and
+// Japanese characters. Arrow width depends on terminal settings, but matches ▀, so
+// any terminal that renders the pixel art cleanly treats arrows as width 1.
 func runeWidth(r rune) int {
 	if r < 0x80 || strings.ContainsRune("←↑→↓", r) {
 		return 1
