@@ -10,6 +10,7 @@ Pixel-art rain, snow and starry nights for your terminal. Run one command and th
 - Six scenes: a city, rice paddies below the mountains, the sea, a factory district, a temple, and a railway station. The factory flare burns only under a starry sky, and a Shinkansen crosses the viaduct behind the station now and then. The station's commuter trains wear the colors of real lines around Tokyo or Osaka, picked at random
 - Press `enter` for a bolt of lightning, or a shooting star when the sky is clear
 - Press `q` to quit and get your screen back as it was
+- In terminals that support [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume), the current scene and weather are restored automatically when the terminal restarts
 
 "Hitoiki" (一息) is Japanese for "a breather".
 
@@ -21,7 +22,7 @@ With [Homebrew](https://brew.sh/) on macOS or Linux:
 brew install sho-hata/tap/hitoiki
 ```
 
-With Go 1.26 or later:
+With Go 1.27 or later:
 
 ```sh
 go install github.com/sho-hata/hitoiki@latest
