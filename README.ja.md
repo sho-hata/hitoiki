@@ -10,6 +10,7 @@
 - 背景は街・山と田んぼ・海・工場地帯・寺・駅。工場の炎は星空のときだけ燃え、駅の奥の高架にはときどき新幹線が通る。駅に並ぶ電車は、首都圏か関西の実際の路線の色で、どちらになるかは起動のたびに変わる
 - `enter` で雷が落ちる。星空では星が流れる
 - `q` で終わり、元の画面に戻る
+- [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume) に対応したターミナルでは、ターミナルを落として起動し直しても元の背景や天気の設定のまま再開する
 - 軽いので、作業の横で出したままにできる。メモリは約 23MB、CPU は 120×40 の画面で 1 コアの 6% 以下（Apple M4 Max・24fps での実測。ターミナルが描画に使う分は含まない）
 
 ## インストール・起動
@@ -20,7 +21,7 @@ macOS と Linux では [Homebrew](https://brew.sh/) で入れられる。
 brew install sho-hata/tap/hitoiki
 ```
 
-Go 1.26 以降があれば、`go install` でも入る。
+Go 1.27 以降があれば、`go install` でも入る。
 
 ```sh
 go install github.com/sho-hata/hitoiki@latest

@@ -1,3 +1,5 @@
+github.com/sho-hata/osc7577 v0.1.0 h1:TYBMGfsEycaW8c8lYzZb1rRMf7mX3rtA7hDiqTwuYxM=
+github.com/sho-hata/osc7577 v0.1.0/go.mod h1:EitOaf1ctedCpdQbfjSMmvjvn4dpif+iZCAaGrenLwE=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
 golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.49.0 h1:oW3KVlANijdXEC55bgoaNdUeP5RwPj3Wlfc+I41q3+U=

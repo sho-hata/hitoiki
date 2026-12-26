@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"os/signal"
@@ -13,20 +14,28 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sho-hata/osc7577"
 	"golang.org/x/term"
 )
+
+const defaultFPS = 24
+
+var placeNames = [placeCount]string{"city", "paddy", "sea", "factory", "temple", "station"}
 
 type options struct {
 	weather
 	place     placeKind
 	fps       int
 	seed      uint64
+	color     string
+	lang      string
 	trueColor bool
 	update    bool
 	text      *messages
 }
 
 func main() {
+	token, hasToken := osc7577.TakeToken()
 	opts, err := parseOptions(os.Args[1:], os.Getenv)
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Print(opts.text.usage)
@@ -37,7 +46,11 @@ func main() {
 	case opts.update:
 		err = update()
 	default:
-		err = run(opts)
+		var resume *resumer
+		if hasToken {
+			resume = newResumer(os.Stdout, token, os.Args[0], os.Executable)
+		}
+		err = run(opts, resume)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hitoiki:", err)
@@ -55,7 +68,7 @@ func update() error {
 
 func parseOptions(args []string, getenv func(string) string) (options, error) {
 	var opts options
-	var color, place, lang string
+	var place string
 	var snow, stars bool
 	flags := flag.NewFlagSet("hitoiki", flag.ContinueOnError)
 	flags.SetOutput(new(strings.Builder)) // 使い方とエラーは main で出す
@@ -65,21 +78,21 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	flags.BoolVar(&opts.thunder, "thunder", false, "")
 	flags.IntVar(&opts.level, "level", 3, "")
 	flags.IntVar(&opts.wind, "wind", 1, "")
-	flags.IntVar(&opts.fps, "fps", 24, "")
+	flags.IntVar(&opts.fps, "fps", defaultFPS, "")
 	flags.Uint64Var(&opts.seed, "seed", rand.Uint64(), "")
-	flags.StringVar(&color, "color", "auto", "")
-	flags.StringVar(&lang, "lang", "auto", "")
+	flags.StringVar(&opts.color, "color", "auto", "")
+	flags.StringVar(&opts.lang, "lang", "auto", "")
 	flags.BoolVar(&opts.update, "update", false, "")
 	err := flags.Parse(args)
 	// 使い方とエラーも同じ言語で出せるよう、先に決めておく
-	text, known := languageOf(lang, getenv)
+	text, known := languageOf(opts.lang, getenv)
 	opts.text = text
 	if err != nil {
 		return opts, err
 	}
 	switch {
 	case !known:
-		return opts, fmt.Errorf(text.badLang, lang)
+		return opts, fmt.Errorf(text.badLang, opts.lang)
 	case flags.NArg() > 0:
 		return opts, fmt.Errorf(text.extraArg, flags.Arg(0))
 	case opts.level < minLevel || opts.level > maxLevel:
@@ -89,7 +102,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	case opts.fps < 1 || opts.fps > 60:
 		return opts, fmt.Errorf(text.badFPS, opts.fps)
 	}
-	index := slices.Index([]string{"city", "paddy", "sea", "factory", "temple", "station"}, place)
+	index := slices.Index(placeNames[:], place)
 	if index < 0 {
 		return opts, fmt.Errorf(text.badPlace, place)
 	}
@@ -100,7 +113,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	if stars {
 		opts.level = minLevel
 	}
-	switch color {
+	switch opts.color {
 	case "auto":
 		value := getenv("COLORTERM")
 		opts.trueColor = value == "truecolor" || value == "24bit" || strings.HasSuffix(getenv("TERM"), "-direct")
@@ -108,12 +121,12 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 		opts.trueColor = true
 	case "256":
 	default:
-		return opts, fmt.Errorf(text.badColor, color)
+		return opts, fmt.Errorf(text.badColor, opts.color)
 	}
 	return opts, nil
 }
 
-func run(opts options) error {
+func run(opts options, resume *resumer) error {
 	stdin, stdout := int(os.Stdin.Fd()), int(os.Stdout.Fd())
 	if !term.IsTerminal(stdin) || !term.IsTerminal(stdout) {
 		return errors.New(opts.text.notTerminal)
@@ -130,26 +143,56 @@ func run(opts options) error {
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(signals)
+	resumed, stopResume := notifyResume()
+	defer stopResume()
 	keys := make(chan key)
 	go readKeys(os.Stdin, keys)
 	newerFound := watchForUpdate(os.Getenv)
+
+	return loop(opts, os.Stdout, func() (int, int, error) {
+		return term.GetSize(stdout)
+	}, resume, keys, signals, resumed, newerFound)
+}
+
+func loop(
+	opts options,
+	out io.Writer,
+	size func() (int, int, error),
+	resume *resumer,
+	keys <-chan key,
+	signals <-chan os.Signal,
+	resumed <-chan os.Signal,
+	newerFound <-chan string,
+) error {
+	resume.report(opts)
 
 	frame := time.Second / time.Duration(opts.fps)
 	ticker := time.NewTicker(frame)
 	defer ticker.Stop()
 
-	screen := &renderer{out: os.Stdout, trueColor: opts.trueColor}
+	screen := &renderer{out: out, trueColor: opts.trueColor}
 	var view *scene
 	paused, newer := false, ""
 	last := time.Now()
 	for {
 		select {
-		case <-signals:
+		case sig := <-signals:
+			if sig == os.Interrupt {
+				resume.clear()
+			}
 			return nil
+		case <-resumed:
+			resume.report(opts)
 		case k, ok := <-keys:
-			if !ok || k == keyQuit {
+			if !ok {
 				return nil
 			}
+			if k == keyQuit {
+				resume.clear()
+				return nil
+			}
+			beforePlace, beforeWeather := opts.place, opts.weather
 			switch {
 			case k == keyPause:
 				paused = !paused
@@ -162,9 +205,12 @@ func run(opts options) error {
 			if view != nil {
 				view.setWeather(opts.weather)
 			}
+			if opts.place != beforePlace || opts.weather != beforeWeather {
+				resume.report(opts)
+			}
 		case newer = <-newerFound:
 		case now := <-ticker.C:
-			cols, rows, err := term.GetSize(stdout)
+			cols, rows, err := size()
 			if err != nil {
 				return err
 			}
