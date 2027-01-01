@@ -154,7 +154,7 @@ func TestBoltStaysOnScreen(t *testing.T) {
 }
 
 func TestSprites(t *testing.T) {
-	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat, "lanternSmall": lanternSmall, "lanternLarge": lanternLarge} {
+	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat} {
 		for y, line := range s {
 			if len(line) != len(s[0]) {
 				t.Errorf("%s row %d has width %d, want %d", name, y, len(line), len(s[0]))
@@ -163,6 +163,57 @@ func TestSprites(t *testing.T) {
 				if _, ok := spritePalette[line[x]]; !ok && line[x] != '.' {
 					t.Errorf("%s (%d, %d): no palette color for %q", name, x, y, line[x])
 				}
+			}
+		}
+	}
+}
+
+// A spire or chimney in front of the moon looks as if it were stuck on top, and
+// distant scenery cuts the moon off. Only a skyline with no gap may cover it.
+func TestMoonIsNeverHiddenWhenTheSkyHasRoom(t *testing.T) {
+	for _, size := range [][2]int{{40, 24}, {80, 24}, {60, 30}, {120, 40}, {80, 48}, {120, 70}, {200, 110}} {
+		for place := range placeCount {
+			for seed := range uint64(40) {
+				land := newScenery(place, size[0], size[1], rand.New(rand.NewPCG(seed, 0)))
+				if showsMoon(land, land.moonX) {
+					continue
+				}
+				for left := range land.w - len(moon) + 1 {
+					if showsMoon(land, left) {
+						t.Errorf("size %v, place %d, seed %d: moon hidden at column %d, but column %d is clear", size, place, seed, land.moonX, left)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestMoonMovesAsFarAsTheRightEdge(t *testing.T) {
+	land := newScenery(placeSea, 80, 48, rand.New(rand.NewPCG(1, 0)))
+	land.fill(0, 0, 72, land.ground, steel)
+	land.placeStars(rand.New(rand.NewPCG(1, 0)))
+	if !showsMoon(land, land.moonX) {
+		t.Errorf("moon hidden at column %d, but column 73 is clear", land.moonX)
+	}
+}
+
+// showsMoon reports whether the whole moon would be visible with its left edge at column left.
+func showsMoon(land *scenery, left int) bool {
+	whole := true
+	moon.each(func(x, y int, _ rgb) {
+		x, y = left+x, land.moonY+y
+		whole = whole && land.openSky(x, y) && !land.solid[y*land.w+x]
+	})
+	return whole
+}
+
+func TestTempleHallIsLitAtAnySize(t *testing.T) {
+	for _, w := range []int{9, 20, 30, 45, 80, 200} {
+		for _, rows := range []int{8, 12, 24, 50} {
+			land := newScenery(placeTemple, w, rows*2, rand.New(rand.NewPCG(1, 0)))
+			if !slices.Contains(land.near.px, altarGlow) {
+				t.Errorf("%dx%d: no light in the main hall", w, rows)
 			}
 		}
 	}
