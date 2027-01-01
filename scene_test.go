@@ -191,7 +191,7 @@ func TestMoonIsNeverHiddenWhenTheSkyHasRoom(t *testing.T) {
 
 func TestMoonMovesAsFarAsTheRightEdge(t *testing.T) {
 	land := newScenery(placeSea, 80, 48, rand.New(rand.NewPCG(1, 0)))
-	land.fill(0, 0, 72, land.ground, steel)
+	land.fill(0, 0, 73, land.ground, steel) // only column 73 shows the whole moon
 	land.placeStars(rand.New(rand.NewPCG(1, 0)))
 	if !showsMoon(land, land.moonX) {
 		t.Errorf("moon hidden at column %d, but column 73 is clear", land.moonX)
