@@ -27,10 +27,6 @@ var spritePalette = map[byte]rgb{
 	'A': hex(0x5a668f),
 	'b': hex(0x222a49),
 	'c': hex(0x68739a),
-	// stone lantern
-	'h': hex(0x3f496c),
-	'H': hex(0x283150),
-	'i': hex(0xc79d63),
 }
 
 var vendingMachine = sprite{

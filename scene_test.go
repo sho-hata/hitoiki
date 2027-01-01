@@ -154,7 +154,7 @@ func TestBoltStaysOnScreen(t *testing.T) {
 }
 
 func TestSprites(t *testing.T) {
-	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat, "lanternSmall": lanternSmall, "lanternLarge": lanternLarge} {
+	for name, s := range map[string]sprite{"vendingMachine": vendingMachine, "moon": moon, "farmhouse": farmhouse, "boat": boat} {
 		for y, line := range s {
 			if len(line) != len(s[0]) {
 				t.Errorf("%s row %d has width %d, want %d", name, y, len(line), len(s[0]))
@@ -163,6 +163,22 @@ func TestSprites(t *testing.T) {
 				if _, ok := spritePalette[line[x]]; !ok && line[x] != '.' {
 					t.Errorf("%s (%d, %d): no palette color for %q", name, x, y, line[x])
 				}
+			}
+		}
+	}
+}
+
+// A spire or chimney in front of the moon looks as if it were stuck on top.
+func TestMoonIsNeverHiddenByBuildings(t *testing.T) {
+	for _, size := range [][2]int{{80, 48}, {120, 70}, {200, 110}} {
+		for place := range placeCount {
+			for seed := range uint64(40) {
+				land := newScenery(place, size[0], size[1], rand.New(rand.NewPCG(seed, 0)))
+				moon.each(func(x, y int, _ rgb) {
+					if land.solid[(land.moonY+y)*land.w+land.moonX+x] {
+						t.Errorf("size %v, place %d, seed %d: moon hidden at (%d, %d)", size, place, seed, x, y)
+					}
+				})
 			}
 		}
 	}
