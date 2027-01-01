@@ -10,7 +10,7 @@ const (
 
 var (
 	// flakesPerKilopixel is the number of snowflakes per 1,000 pixels for each intensity level.
-	flakesPerKilopixel = [maxLevel + 1]float64{0, 3, 7, 14, 24, 46}
+	flakesPerKilopixel = [maxLevel + 1]float64{0, 1.5, 3, 7, 14, 24}
 	// flakeHaste is the fall-speed multiplier for each snow level; index 0 is used
 	// for flakes still in the air after switching to a starry sky.
 	flakeHaste = [maxLevel + 1]float64{0.8, 0.8, 1, 1.15, 1.5, 2.4}
