@@ -118,7 +118,7 @@ func (t *scenery) layRoof(r roof) {
 func (t *scenery) buildHall(center, width int) {
 	scale := min(t.ground, width*20/23) // keeps the proportions on narrow screens
 	base := max(1, scale/18)
-	wall := max(4, scale/6, min(7, scale/4)) // tall enough on small screens to show the screens' light
+	wall := max(5, scale/6, min(7, scale/4)) // the light shows only in the rows beyond the first four
 	floor := t.ground - base
 	eave := floor - wall
 	body := width * 34 / 100 // half the wall width

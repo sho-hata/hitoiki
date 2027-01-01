@@ -208,6 +208,17 @@ func showsMoon(land *scenery, left int) bool {
 	return whole
 }
 
+func TestTempleHallIsLitAtAnySize(t *testing.T) {
+	for _, w := range []int{9, 20, 30, 45, 80, 200} {
+		for _, rows := range []int{8, 12, 24, 50} {
+			land := newScenery(placeTemple, w, rows*2, rand.New(rand.NewPCG(1, 0)))
+			if !slices.Contains(land.near.px, altarGlow) {
+				t.Errorf("%dx%d: no light in the main hall", w, rows)
+			}
+		}
+	}
+}
+
 func TestSnowPilesUpAndMelts(t *testing.T) {
 	s := newScene(80, 48, placeCity, weather{level: 3}, 1)
 	run := func(seconds int) {
