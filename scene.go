@@ -11,7 +11,7 @@ const (
 )
 
 // dropsPerKilopixel is the number of raindrops per 1,000 pixels for each intensity level.
-var dropsPerKilopixel = [maxLevel + 1]float64{0, 6, 14, 26, 40, 56}
+var dropsPerKilopixel = [maxLevel + 1]float64{0, 1.5, 3, 6, 14, 26}
 
 var (
 	rainFar  = hex(0x5a6d9c)
