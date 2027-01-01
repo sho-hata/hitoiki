@@ -168,20 +168,44 @@ func TestSprites(t *testing.T) {
 	}
 }
 
-// A spire or chimney in front of the moon looks as if it were stuck on top.
-func TestMoonIsNeverHiddenByBuildings(t *testing.T) {
-	for _, size := range [][2]int{{80, 48}, {120, 70}, {200, 110}} {
+// A spire or chimney in front of the moon looks as if it were stuck on top, and
+// distant scenery cuts the moon off. Only a skyline with no gap may cover it.
+func TestMoonIsNeverHiddenWhenTheSkyHasRoom(t *testing.T) {
+	for _, size := range [][2]int{{40, 24}, {80, 24}, {60, 30}, {120, 40}, {80, 48}, {120, 70}, {200, 110}} {
 		for place := range placeCount {
 			for seed := range uint64(40) {
 				land := newScenery(place, size[0], size[1], rand.New(rand.NewPCG(seed, 0)))
-				moon.each(func(x, y int, _ rgb) {
-					if land.solid[(land.moonY+y)*land.w+land.moonX+x] {
-						t.Errorf("size %v, place %d, seed %d: moon hidden at (%d, %d)", size, place, seed, x, y)
+				if showsMoon(land, land.moonX) {
+					continue
+				}
+				for left := range land.w - len(moon) + 1 {
+					if showsMoon(land, left) {
+						t.Errorf("size %v, place %d, seed %d: moon hidden at column %d, but column %d is clear", size, place, seed, land.moonX, left)
+						break
 					}
-				})
+				}
 			}
 		}
 	}
+}
+
+func TestMoonMovesAsFarAsTheRightEdge(t *testing.T) {
+	land := newScenery(placeSea, 80, 48, rand.New(rand.NewPCG(1, 0)))
+	land.fill(0, 0, 72, land.ground, steel)
+	land.placeStars(rand.New(rand.NewPCG(1, 0)))
+	if !showsMoon(land, land.moonX) {
+		t.Errorf("moon hidden at column %d, but column 73 is clear", land.moonX)
+	}
+}
+
+// showsMoon reports whether the whole moon would be visible with its left edge at column left.
+func showsMoon(land *scenery, left int) bool {
+	whole := true
+	moon.each(func(x, y int, _ rgb) {
+		x, y = left+x, land.moonY+y
+		whole = whole && land.openSky(x, y) && !land.solid[y*land.w+x]
+	})
+	return whole
 }
 
 func TestSnowPilesUpAndMelts(t *testing.T) {

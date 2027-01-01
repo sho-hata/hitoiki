@@ -46,13 +46,14 @@ var moon = sprite{
 // placeStars chooses positions for the stars, moon, and Milky Way.
 func (t *scenery) placeStars(rng *rand.Rand) {
 	size := len(moon)
-	t.moonX = int(float64(t.w)*(0.1+0.75*rng.Float64())) - size/2
 	t.moonY = 1 + t.ground/14
-	for range t.w {
-		if !t.hidesMoon() {
-			break
+	start := max(0, int(float64(t.w)*(0.1+0.75*rng.Float64()))-size/2)
+	columns := max(1, t.w-size+1) // left edges that keep the moon on screen
+	for i, least := 0, math.MaxInt; i < columns && least > 0; i++ {
+		left := (start + i) % columns
+		if cover := t.moonCover(left); cover < least {
+			t.moonX, least = left, cover
 		}
-		t.moonX = (t.moonX + 1) % max(1, t.w-size)
 	}
 	nearMoon := func(x, y int) bool {
 		return math.Hypot(float64(x-t.moonX-size/2), float64(y-t.moonY-size/2)) < float64(size)
@@ -93,16 +94,24 @@ func (t *scenery) placeStars(rng *rand.Rand) {
 	}
 }
 
-// hidesMoon reports whether a building or spire stands in front of the moon.
-func (t *scenery) hidesMoon() bool {
-	for y := t.moonY; y < min(t.ground, t.moonY+len(moon)+1); y++ {
-		for x := max(0, t.moonX-1); x < min(t.w, t.moonX+len(moon)+1); x++ {
-			if t.solid[y*t.w+x] {
-				return true
+// moonCover scores how much scenery hides or touches the moon with its left edge at column left.
+func (t *scenery) moonCover(left int) int {
+	const hidden = 100 // outweighs every pixel of the gap around the moon
+	blocked := func(x, y int) bool { return !t.openSky(x, y) || t.solid[y*t.w+x] }
+	score := 0
+	for y := t.moonY; y <= t.moonY+len(moon); y++ {
+		for x := max(0, left-1); x < min(t.w, left+len(moon)+1); x++ {
+			if blocked(x, y) {
+				score++
 			}
 		}
 	}
-	return false
+	moon.each(func(x, y int, _ rgb) {
+		if blocked(left+x, t.moonY+y) {
+			score += hidden
+		}
+	})
+	return score
 }
 
 // openSky reports whether (x, y) is sky not occluded by distant scenery.
