@@ -37,7 +37,7 @@ func (t *scenery) buildTemple(rng *rand.Rand) {
 	pagoda := max(7, t.ground*34/100) | 1
 	center, side := t.w/2, 0
 	if t.w >= 70 {
-		hall = min(hall, t.w*46/100|1)
+		hall = min(hall, t.w*56/100|1)
 		center, side = t.w*61/100, t.w*19/100
 		if rng.IntN(2) == 0 {
 			center, side = t.w-1-center, t.w-1-side
@@ -118,7 +118,7 @@ func (t *scenery) layRoof(r roof) {
 func (t *scenery) buildHall(center, width int) {
 	scale := min(t.ground, width*20/23) // keeps the proportions on narrow screens
 	base := max(1, scale/18)
-	wall := max(4, scale/6)
+	wall := max(4, scale/6, min(7, scale/4)) // tall enough on small screens to show the screens' light
 	floor := t.ground - base
 	eave := floor - wall
 	body := width * 34 / 100 // half the wall width
