@@ -25,10 +25,7 @@ type messages struct {
 
 	notTerminal string
 	extraArg    string
-	badLevel    string
-	badWind     string
 	badFPS      string
-	badPlace    string
 	badColor    string
 	badLang     string
 }
@@ -134,20 +131,12 @@ Usage:
   hitoiki [options]
 
 Options:
-  -bg PLACE     scene: city / paddy / sea / factory / temple / station
-                (default city)
-  -snow         snow instead of rain
-  -thunder      add lightning (with -snow, you get thundersnow)
-  -level 0..5   how hard it falls; 0 clears the sky to stars
-                (default 3; rain at 5 brings some lightning by itself)
-  -stars        starry sky (same as -level 0, and takes precedence over -level)
-  -wind -3..3   wind; negative blows left, positive blows right (default 1)
   -fps 1..60    frames per second (default 24)
-  -seed N       number that decides the scenery; reuse it to get the same one
-                (default random)
   -color MODE   auto / truecolor / 256 (default auto)
   -lang MODE    language: auto / en / ja (default auto, from your locale)
   -update       install the latest release, if there is a newer one, and exit
+
+Every run starts in the city with rain at level 3; change it with the keys.
 
 Keys:
   b             next scene: city → paddy → sea → factory → temple → station
@@ -178,10 +167,7 @@ Under a starry sky, s / t / wind do nothing and disappear from the hints.
 
 	notTerminal: "run this directly in a terminal (pipes and redirects are not supported)",
 	extraArg:    "unexpected argument: %s",
-	badLevel:    "-level must be from %d to %d: %d",
-	badWind:     "-wind must be from -%d to %d: %d",
 	badFPS:      "-fps must be from 1 to 60: %d",
-	badPlace:    "-bg must be city, paddy, sea, factory, temple or station: %s",
 	badColor:    "-color must be auto, truecolor or 256: %s",
 	badLang:     "-lang must be auto, en or ja: %s",
 }
@@ -193,18 +179,12 @@ var japanese = messages{
   hitoiki [オプション]
 
 オプション:
-  -bg PLACE     背景。city（街）/ paddy（山と田んぼ）/ sea（海）/ factory（工場地帯）/
-                temple（寺）/ station（駅）（既定 city）
-  -snow         雨の代わりに雪を降らせる
-  -thunder      雷を落とす（-snow と一緒に使うと雪の雷になる）
-  -level 0..5   降り方の強さ。0 は雨も雪もやんだ星空（既定 3。雨の 5 では -thunder なしでも時々雷が落ちる）
-  -stars        星空にする（-level 0 と同じ。-level より優先）
-  -wind -3..3   風。マイナスは左、プラスは右へ流れる（既定 1）
   -fps 1..60    1 秒あたりのコマ数（既定 24）
-  -seed N       景色を決める数。同じ数なら同じ景色になる（既定は毎回ランダム）
   -color MODE   auto / truecolor / 256（既定 auto）
   -lang MODE    表示の言語。auto / en / ja（既定 auto。OS の言語設定に合わせる）
   -update       新しい版が出ていれば入れ替えて、終了する
+
+起動すると、毎回、街に雨（強さ 3）が降る。背景と天気はキーで変える。
 
 操作:
   b             背景を街 → 山と田んぼ → 海 → 工場地帯 → 寺 → 駅の順に切り替える
@@ -236,10 +216,7 @@ var japanese = messages{
 
 	notTerminal: "ターミナルで直接実行してください（パイプやリダイレクトには対応していません）",
 	extraArg:    "余分な引数です: %s",
-	badLevel:    "-level は %d から %d までです: %d",
-	badWind:     "-wind は -%d から %d までです: %d",
 	badFPS:      "-fps は 1 から 60 までです: %d",
-	badPlace:    "-bg は city / paddy / sea / factory / temple / station のどれかです: %s",
 	badColor:    "-color は auto / truecolor / 256 のどれかです: %s",
 	badLang:     "-lang は auto / en / ja のどれかです: %s",
 }

@@ -1,0 +1,35 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+    - name: checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - name: setup go
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version-file: go.mod
+    - name: check formatting
+      run: |
+        files="$(gofmt -l .)"
+        if [ -n "$files" ]; then
+          echo "not gofmt-ed: $files"
+          exit 1
+        fi
+    - name: vet
+      run: go vet ./...
+    - name: test
+      run: go test ./...

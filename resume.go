@@ -8,9 +8,8 @@ import (
 	"github.com/sho-hata/osc7577"
 )
 
-// resumer reports the command that restores the current settings to the
-// terminal using OSC 7577. A nil resumer is a no-op (for terminals without
-// OSC 7577 support).
+// resumer uses OSC 7577 to tell the terminal how to start hitoiki again. A nil
+// resumer is a no-op (for terminals without OSC 7577 support).
 type resumer struct {
 	reporter *osc7577.Reporter
 	program  string
@@ -41,24 +40,11 @@ func (r *resumer) clear() {
 	_ = r.reporter.Clear()
 }
 
-// resumeCommand builds the command that reproduces opts.
+// resumeCommand builds the command that starts hitoiki with the same options.
+// The scene and weather chosen with keys are not carried over.
 // Dir is left empty because hitoiki does not depend on the working directory.
 func resumeCommand(program string, opts options) osc7577.Command {
-	argv := []string{
-		program,
-		"-bg", placeNames[opts.place],
-	}
-	if opts.kind == kindSnow {
-		argv = append(argv, "-snow")
-	}
-	if opts.thunder {
-		argv = append(argv, "-thunder")
-	}
-	argv = append(argv,
-		"-level", strconv.Itoa(opts.level),
-		"-wind", strconv.Itoa(opts.wind),
-		"-seed", strconv.FormatUint(opts.seed, 10),
-	)
+	argv := []string{program}
 	if opts.fps != 0 && opts.fps != defaultFPS {
 		argv = append(argv, "-fps", strconv.Itoa(opts.fps))
 	}

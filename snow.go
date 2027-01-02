@@ -3,7 +3,7 @@ package main
 import "math"
 
 const (
-	startingCover = 0.6 // initial snow accumulation when started with -snow
+	startingCover = 0.6 // initial snow accumulation of a scene built while it snows
 	maxDrift      = 3   // maximum snow drift height on roofs
 	flakeDrift    = 2.4 // snow is lighter than rain, so wind pushes it this much harder
 )

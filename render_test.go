@@ -209,7 +209,7 @@ func TestLanguage(t *testing.T) {
 // Ensure no flag or message is added to only one language.
 func TestMessagesAreComplete(t *testing.T) {
 	for name, m := range map[string]*messages{"english": &english, "japanese": &japanese} {
-		for _, flag := range []string{"-bg", "-snow", "-thunder", "-level", "-stars", "-wind", "-fps", "-seed", "-color", "-lang"} {
+		for _, flag := range []string{"-fps", "-color", "-lang", "-update"} {
 			if !strings.Contains(m.usage, "\n  "+flag+" ") {
 				t.Errorf("%s usage is missing %s", name, flag)
 			}
@@ -312,31 +312,21 @@ func TestParseOptions(t *testing.T) {
 			return ""
 		}
 	}
-	opts, err := parseOptions([]string{"-level", "5", "-wind", "-3", "-seed", "9"}, env("truecolor"))
-	if err != nil || opts.level != 5 || opts.wind != -3 || opts.seed != 9 || !opts.trueColor {
+	opts, err := parseOptions([]string{"-fps", "12", "-color", "truecolor", "-lang", "ja"}, env(""))
+	if err != nil || opts.fps != 12 || !opts.trueColor || opts.lang != "ja" {
 		t.Errorf("opts = %+v, err = %v", opts, err)
 	}
-	for args, want := range map[string]weather{
-		"-snow":           {kindSnow, 3, 1, false},
-		"-thunder":        {kindRain, 3, 1, true},
-		"-level 0":        {kindRain, 0, 1, false},
-		"-stars":          {kindRain, 0, 1, false},
-		"-snow -stars":    {kindSnow, 0, 1, false},
-		"-stars -level 4": {kindRain, 0, 1, false},
-	} {
-		if opts, err := parseOptions(strings.Fields(args), env("")); err != nil || opts.weather != want {
-			t.Errorf("%s: %+v, err = %v", args, opts.weather, err)
-		}
-	}
-	for name, place := range map[string]placeKind{"city": placeCity, "paddy": placePaddy, "sea": placeSea, "factory": placeFactory, "temple": placeTemple, "station": placeStation} {
-		if opts, err := parseOptions([]string{"-bg", name}, env("")); err != nil || opts.place != place {
-			t.Errorf("-bg %s: place = %v, err = %v", name, opts.place, err)
-		}
+	if opts, err := parseOptions(nil, env("truecolor")); err != nil || !opts.trueColor {
+		t.Errorf("COLORTERM=truecolor: opts = %+v, err = %v", opts, err)
 	}
 	if opts, _ := parseOptions(nil, env("")); opts.trueColor {
 		t.Error("enabled truecolor without COLORTERM")
 	}
-	for _, args := range [][]string{{"-level", "-1"}, {"-level", "6"}, {"-wind", "4"}, {"-fps", "0"}, {"-color", "x"}, {"rain"}, {"-x"}, {"-bg", "moon"}} {
+	for _, args := range [][]string{
+		{"-fps", "0"}, {"-fps", "61"}, {"-color", "x"}, {"rain"}, {"-x"},
+		// Keys change these while running, and the seed is always random.
+		{"-bg", "sea"}, {"-snow"}, {"-thunder"}, {"-level", "0"}, {"-stars"}, {"-wind", "1"}, {"-seed", "9"},
+	} {
 		if _, err := parseOptions(args, env("")); err == nil {
 			t.Errorf("expected error for %v", args)
 		}
