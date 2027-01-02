@@ -104,15 +104,19 @@ func TestResumeProgram(t *testing.T) {
 	if got := resumeProgram("", failExec); got != "" {
 		t.Errorf("unresolvable program should be empty: %q", got)
 	}
-	if r := newResumer(new(bytes.Buffer), osc7577.NewToken(), "", failExec); r != nil {
+	if r := newResumer(osc7577.NewToken(), "", failExec); r != nil {
 		t.Errorf("newResumer should return nil when program cannot be resolved")
 	}
 }
 
 func TestNilResumerIsNoop(t *testing.T) {
 	var r *resumer
-	r.report(options{})
-	r.clear()
+	if got := r.appendReport(nil, options{}); len(got) != 0 {
+		t.Errorf("nil appendReport wrote %q", got)
+	}
+	if got := r.appendClear(nil); len(got) != 0 {
+		t.Errorf("nil appendClear wrote %q", got)
+	}
 }
 
 // syncBuffer synchronizes writes from loop with reads from the test.
@@ -180,7 +184,7 @@ func TestLoopReportsAtStartAndOnResume(t *testing.T) {
 			token := osc7577.NewToken()
 			store := newTestStore(token)
 			var out syncBuffer
-			resume := newResumer(&out, token, "hitoiki", nil)
+			resume := newResumer(token, "hitoiki", nil)
 
 			initial := options{
 				fps:   defaultFPS,

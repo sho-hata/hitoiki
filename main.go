@@ -45,7 +45,7 @@ func main() {
 	default:
 		var resume *resumer
 		if hasToken {
-			resume = newResumer(os.Stdout, token, os.Args[0], os.Executable)
+			resume = newResumer(token, os.Args[0], os.Executable)
 		}
 		err = run(opts, resume)
 	}
@@ -138,34 +138,82 @@ func loop(
 	resumed <-chan os.Signal,
 	newerFound <-chan string,
 ) error {
-	resume.report(opts)
-
 	frame := time.Second / time.Duration(opts.fps)
 	ticker := time.NewTicker(frame)
 	defer ticker.Stop()
 
-	screen := &renderer{out: out, trueColor: opts.trueColor}
+	// All terminal output goes through one goroutine, at most one write at a time.
+	// A terminal that reads slowly (large window, SSH, slow emulator) then lowers
+	// the frame rate instead of slowing the animation clock or delaying key and
+	// signal handling.
+	type written struct {
+		buf []byte
+		err error
+	}
+	writes := make(chan written, 1)
+	writing := false
+	var buf, pending []byte
+	defer func() {
+		if writing {
+			w := <-writes // let the last write finish before the caller restores the screen
+			if w.err != nil {
+				return
+			}
+		}
+		if len(pending) > 0 {
+			_, _ = out.Write(pending)
+		}
+	}()
+
+	screen := &renderer{trueColor: opts.trueColor}
 	var view *scene
 	place, sky, seed := placeCity, initialWeather, rand.Uint64()
 	paused, newer := false, ""
 	hud, notice := "", ""
 	hudDirty, frameDirty := true, true
 	last := time.Now()
+	flush := func() {
+		drawFrame := frameDirty && view != nil
+		if writing || (!drawFrame && len(pending) == 0) {
+			return
+		}
+		buf = append(buf[:0], pending...)
+		pending = pending[:0]
+		if drawFrame {
+			if hudDirty {
+				notice = updateText(newer, screen.cols)
+				hud = opts.text.hudText(place, sky, paused, screen.cols)
+				hudDirty = false
+			}
+			frameDirty = false
+			buf = screen.frame(buf, view.draw(), notice, hud)
+		}
+		writing = true
+		go func(b []byte) {
+			_, err := out.Write(b)
+			writes <- written{b, err}
+		}(buf)
+		buf = nil
+	}
+
+	pending = resume.appendReport(pending, opts)
+	flush()
 	for {
 		select {
 		case sig := <-signals:
 			if sig == os.Interrupt {
-				resume.clear()
+				pending = resume.appendClear(pending)
 			}
 			return nil
 		case <-resumed:
-			resume.report(opts)
+			pending = resume.appendReport(pending, opts)
+			flush()
 		case k, ok := <-keys:
 			if !ok {
 				return nil
 			}
 			if k == keyQuit {
-				resume.clear()
+				pending = resume.appendClear(pending)
 				return nil
 			}
 			switch {
@@ -183,7 +231,14 @@ func loop(
 			hudDirty, frameDirty = true, true
 		case newer = <-newerFound:
 			hudDirty, frameDirty = true, true
-		case now := <-ticker.C:
+		case w := <-writes:
+			writing, buf = false, w.buf
+			if w.err != nil {
+				pending = nil
+				return w.err
+			}
+			flush() // send queued reports or catch up if ticks passed while the terminal was busy
+		case <-ticker.C:
 			cols, rows, err := size()
 			if err != nil {
 				return err
@@ -204,25 +259,16 @@ func loop(
 				view = next
 				frameDirty = true
 			}
-			// Cap dt so stalled output or waking from sleep does not make drops jump.
+			// Measure dt from the clock, not the tick's timestamp, which is stale when
+			// the tick waited. Cap it so waking from sleep does not make drops jump.
+			now := time.Now()
 			elapsed := min(now.Sub(last), 100*time.Millisecond)
 			last = now
 			if !paused {
 				view.update(elapsed.Seconds())
 				frameDirty = true
 			}
-			if !frameDirty {
-				continue
-			}
-			if hudDirty {
-				notice = updateText(newer, cols)
-				hud = opts.text.hudText(place, sky, paused, cols)
-				hudDirty = false
-			}
-			frameDirty = false
-			if err := screen.draw(view.draw(), notice, hud); err != nil {
-				return err
-			}
+			flush()
 		}
 	}
 }
