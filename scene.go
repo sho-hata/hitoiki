@@ -83,9 +83,13 @@ type scene struct {
 	splashes []splash
 	meteors  []meteor
 
-	nextWindow float64 // time of the next window-light toggle
-	nextBolt   float64 // time of the next lightning strike
-	nextMeteor float64 // time of the next shooting star
+	// tinted caches the sky under the current chill and gloom, which hold still
+	// except while the weather is changing.
+	tinted     []rgb
+	tintedFor  [2]float64 // chill and gloom the cache was built for; never both 0
+	nextWindow float64    // time of the next window-light toggle
+	nextBolt   float64    // time of the next lightning strike
+	nextMeteor float64    // time of the next shooting star
 	bolt       lightning
 }
 
@@ -281,13 +285,7 @@ var nightTone = func() (tone [256]uint8) {
 
 // draw composites one frame from back to front.
 func (s *scene) draw() *canvas {
-	copy(s.out.px, s.sky.px)
-	if s.chill > 0 || s.gloom > 0 {
-		chill, gloom := s.chill*0.3, s.gloom*0.4
-		for i := range s.w * s.ground {
-			s.out.px[i] = mix(mix(s.out.px[i], snowSky, chill), gloomySky, gloom)
-		}
-	}
+	copy(s.out.px, s.skyTinted())
 	if s.cover > 0 {
 		s.drawFarSnow()
 	}
@@ -317,6 +315,24 @@ func (s *scene) draw() *canvas {
 		s.out.px[i] = rgb{nightTone[c.r], nightTone[c.g], nightTone[c.b]}
 	}
 	return s.out
+}
+
+// skyTinted returns the sky tinted by snow chill and thundercloud gloom.
+func (s *scene) skyTinted() []rgb {
+	if s.chill == 0 && s.gloom == 0 {
+		return s.sky.px
+	}
+	if key := [2]float64{s.chill, s.gloom}; s.tintedFor != key {
+		if s.tinted == nil {
+			s.tinted = make([]rgb, len(s.sky.px))
+		}
+		chill, gloom := s.chill*0.3, s.gloom*0.4
+		for i, c := range s.sky.px {
+			s.tinted[i] = mix(mix(c, snowSky, chill), gloomySky, gloom)
+		}
+		s.tintedFor = key
+	}
+	return s.tinted
 }
 
 func (s *scene) drawClouds() {
