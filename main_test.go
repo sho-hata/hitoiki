@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -51,7 +52,7 @@ func TestLoopKeepsHandlingKeysWhileOutputStalls(t *testing.T) {
 	opts := options{fps: 60, color: "auto", lang: "en", text: &english}
 	done := make(chan error, 1)
 	go func() {
-		done <- loop(opts, out, func() (int, int, error) { return 80, 24, nil },
+		done <- loop(opts, 1, out, func() (int, int, error) { return 80, 24, nil },
 			resume, keys, make(chan os.Signal), resumed, make(chan string))
 	}()
 
@@ -128,7 +129,7 @@ func TestReportsStayFreshWhileOutputStalls(t *testing.T) {
 		opts := options{fps: 1, color: "auto", lang: "en", text: &english}
 		done := make(chan error, 1)
 		go func() {
-			done <- loop(opts, out, func() (int, int, error) { return 80, 24, nil },
+			done <- loop(opts, 1, out, func() (int, int, error) { return 80, 24, nil },
 				newResumer(token, "hitoiki", nil), keys, make(chan os.Signal), resumed, make(chan string))
 		}()
 
@@ -166,7 +167,7 @@ func TestLoopReturnsWriteErrorAfterQuit(t *testing.T) {
 	opts := options{fps: 60, color: "auto", lang: "en", text: &english}
 	done := make(chan error, 1)
 	go func() {
-		done <- loop(opts, out, func() (int, int, error) { return 80, 24, nil },
+		done <- loop(opts, 1, out, func() (int, int, error) { return 80, 24, nil },
 			nil, keys, make(chan os.Signal), make(chan os.Signal), make(chan string))
 	}()
 
@@ -176,4 +177,81 @@ func TestLoopReturnsWriteErrorAfterQuit(t *testing.T) {
 	if err := <-done; !errors.Is(err, failed) {
 		t.Errorf("loop returned %v, want %v", err, failed)
 	}
+}
+
+// While the terminal is stalled the animation must go on without queueing
+// frames. Once it reads again, one frame must bring the screen up to date.
+func TestScreenCatchesUpAfterOutputStalls(t *testing.T) {
+	const (
+		cols, rows = 80, 24
+		fps        = 20
+		tick       = time.Second / fps
+		seed       = 7
+	)
+	synctest.Test(t, func(t *testing.T) {
+		newTerminal := func() *fakeTerminal {
+			return &fakeTerminal{t: t, cols: cols, cells: make([]cell, cols*rows)}
+		}
+		var mu sync.Mutex // guards terminal and writes
+		terminal, writes := newTerminal(), 0
+		stall := make(chan struct{})
+		out := writerFunc(func(p []byte) (int, error) {
+			<-stall
+			mu.Lock()
+			defer mu.Unlock()
+			writes++
+			return terminal.Write(p)
+		})
+		keys := make(chan key)
+		opts := options{fps: fps, trueColor: true, text: &english}
+		done := make(chan error, 1)
+		go func() {
+			done <- loop(opts, seed, out, func() (int, int, error) { return cols, rows, nil },
+				nil, keys, make(chan os.Signal), make(chan os.Signal), make(chan string))
+		}()
+
+		// want goes through the same ticks and keys as the scene inside loop.
+		sky := initialWeather
+		want := newScene(cols, rows*2, placeCity, sky, seed)
+		advance := func(ticks int) {
+			for range ticks {
+				want.update(tick.Seconds())
+			}
+			time.Sleep(time.Duration(ticks) * tick)
+			synctest.Wait()
+		}
+		check := func(when string, wantWrites int) {
+			t.Helper()
+			mu.Lock()
+			defer mu.Unlock()
+			if writes != wantWrites {
+				t.Errorf("%s: %d writes, want %d", when, writes, wantWrites)
+			}
+			// A new renderer draws every cell, so it does not depend on earlier frames.
+			full, screen := &renderer{trueColor: true}, newTerminal()
+			full.resize(cols, rows)
+			screen.Write(full.frame(nil, want.draw(), "", english.hudText(placeCity, sky, false, cols)))
+			if !slices.Equal(terminal.cells, screen.cells) {
+				t.Errorf("%s: the screen does not show the current scene", when)
+			}
+		}
+
+		time.Sleep(tick / 2) // stay between ticks
+		advance(100)
+		keys <- keyUp
+		sky = sky.press(keyUp)
+		want.setWeather(sky)
+		advance(100)
+
+		close(stall)
+		synctest.Wait()
+		check("after the stall", 2)
+		advance(1)
+		check("one tick later", 3)
+
+		keys <- keyQuit
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
 }

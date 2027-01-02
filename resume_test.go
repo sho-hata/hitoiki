@@ -201,6 +201,7 @@ func TestLoopReportsAtStartAndOnResume(t *testing.T) {
 			go func() {
 				done <- loop(
 					initial,
+					1,
 					&out,
 					func() (int, int, error) { return 80, 24, nil },
 					resume,

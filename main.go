@@ -123,13 +123,14 @@ func run(opts options, resume *resumer) error {
 	go readKeys(os.Stdin, keys)
 	newerFound := watchForUpdate(os.Getenv)
 
-	return loop(opts, os.Stdout, func() (int, int, error) {
+	return loop(opts, rand.Uint64(), os.Stdout, func() (int, int, error) {
 		return term.GetSize(stdout)
 	}, resume, keys, signals, resumed, newerFound)
 }
 
 func loop(
 	opts options,
+	seed uint64,
 	out io.Writer,
 	size func() (int, int, error),
 	resume *resumer,
@@ -171,7 +172,7 @@ func loop(
 
 	screen := &renderer{trueColor: opts.trueColor}
 	var view *scene
-	place, sky, seed := placeCity, initialWeather, rand.Uint64()
+	place, sky := placeCity, initialWeather
 	paused, newer := false, ""
 	hud, notice := "", ""
 	hudDirty, frameDirty := true, true
