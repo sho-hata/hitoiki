@@ -217,6 +217,8 @@ func loop(
 				paused = !paused
 			case k == keyPlace:
 				place = (place + 1) % placeCount
+			case k == keyPlaceBack:
+				place = (place + placeCount - 1) % placeCount
 			case k == keySummon && view != nil && !paused:
 				view.summon()
 			}

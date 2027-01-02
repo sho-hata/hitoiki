@@ -10,6 +10,7 @@ const (
 	keyPause
 	keyKind
 	keyPlace
+	keyPlaceBack
 	keyThunder
 	keySummon
 	keyUp
@@ -80,6 +81,8 @@ func parseKey(input []byte) (key, int) {
 		return keyKind, 1
 	case 'b':
 		return keyPlace, 1
+	case 'B':
+		return keyPlaceBack, 1
 	case 't':
 		return keyThunder, 1
 	case '\r', '\n':

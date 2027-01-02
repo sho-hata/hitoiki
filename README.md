@@ -62,6 +62,7 @@ Once it is running, you can change both the weather and the scene from the keybo
 | Key | Action |
 |---|---|
 | `b` | Next scene: city → paddy → sea → factory → temple → station |
+| `Shift-B` | Previous scene |
 | `s` | Switch between rain and snow (rain melts the snow on the ground) |
 | `t` | Turn lightning on / off. The harder it falls, the more often it strikes |
 | `enter` | Strike a bolt of lightning. Under a starry sky, send a shooting star |

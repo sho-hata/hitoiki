@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -247,6 +248,52 @@ func TestScreenCatchesUpAfterOutputStalls(t *testing.T) {
 		check("after the stall", 2)
 		advance(1)
 		check("one tick later", 3)
+
+		keys <- keyQuit
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func TestSceneKeysStepBothWays(t *testing.T) {
+	const cols, rows = 80, 24
+	synctest.Test(t, func(t *testing.T) {
+		terminal := &fakeTerminal{t: t, cols: cols, cells: make([]cell, cols*rows)}
+		keys := make(chan key)
+		opts := options{trueColor: true, text: &english}
+		done := make(chan error, 1)
+		go func() {
+			done <- loop(opts, 1, terminal, func() (int, int, error) { return cols, rows, nil },
+				nil, keys, make(chan os.Signal), make(chan os.Signal), make(chan string))
+		}()
+
+		// The hint names the scene that b would show next.
+		check := func(when, next string) {
+			t.Helper()
+			time.Sleep(2 * time.Second / fps)
+			synctest.Wait()
+			var hud strings.Builder
+			for _, c := range terminal.cells[cols*(rows-1):] {
+				if c.char > 0 {
+					hud.WriteRune(c.char)
+				} else {
+					hud.WriteByte(' ')
+				}
+			}
+			if !strings.Contains(hud.String(), "  b "+next+"  ") {
+				t.Errorf("%s: HUD = %q, want b to lead to %s", when, hud.String(), next)
+			}
+		}
+
+		check("start in the city", "paddy")
+		for _, next := range []string{"city", "station", "temple", "factory", "sea", "paddy"} {
+			keys <- keyPlaceBack
+			check("Shift-B", next)
+		}
+		keys <- keyPlaceBack
+		keys <- keyPlace
+		check("Shift-B then b", "paddy")
 
 		keys <- keyQuit
 		if err := <-done; err != nil {
