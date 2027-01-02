@@ -135,6 +135,7 @@ Options:
 
 Keys:
   b             next scene: city → paddy → sea → factory → temple → station
+  Shift-B       previous scene
   s             switch between rain and snow
   t             turn lightning on / off
   enter         strike a lightning bolt, or send a shooting star when starry
@@ -176,6 +177,7 @@ var japanese = messages{
 
 操作:
   b             背景を街 → 山と田んぼ → 海 → 工場地帯 → 寺 → 駅の順に切り替える
+  Shift-B       背景を逆の順に切り替える
   s             雨と雪を切り替える
   t             雷を付ける / 消す
   enter         その場で雷を落とす。星空では星を流す

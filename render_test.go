@@ -302,7 +302,7 @@ func TestParseKeys(t *testing.T) {
 		"\r":               {keySummon},
 		"\x1bx":            nil,
 		"ｑあｊ全角q":           {keyQuit}, // ignore full-width characters
-		"kjhlstbz":         {keyUp, keyDown, keyLeft, keyRight, keyKind, keyThunder, keyPlace},
+		"kjhlstbBz":        {keyUp, keyDown, keyLeft, keyRight, keyKind, keyThunder, keyPlace, keyPlaceBack},
 		"\x1b[200~\x1b[Aq": {keyUp, keyQuit},
 	} {
 		if got := parseKeys([]byte(input)); fmt.Sprint(got) != fmt.Sprint(want) {
