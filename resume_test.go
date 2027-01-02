@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -48,59 +49,35 @@ func TestResumeCommandRoundTrip(t *testing.T) {
 	token := osc7577.NewToken()
 	noEnv := func(string) string { return "" }
 
-	for place := range placeCount {
-		for _, kind := range []weatherKind{kindRain, kindSnow} {
-			for level := minLevel; level <= maxLevel; level++ {
-				for _, wind := range []int{-maxWind, 0, maxWind} {
-					for _, thunder := range []bool{false, true} {
-						for _, extra := range []struct {
-							fps   int
-							color string
-							lang  string
-						}{
-							{defaultFPS, "auto", "auto"},
-							{60, "256", "ja"},
-							{12, "truecolor", "en"},
-						} {
-							want := options{
-								weather: weather{kind: kind, level: level, wind: wind, thunder: thunder},
-								place:   place,
-								fps:     extra.fps,
-								seed:    9876543210,
-								color:   extra.color,
-								lang:    extra.lang,
-							}
-							cmd := resumeCommand("hitoiki", want)
-							if err := cmd.Validate(); err != nil {
-								t.Fatalf("invalid command %+v: %v", cmd, err)
-							}
-							if cmd.Dir != "" {
-								t.Fatalf("Dir should be empty: %q", cmd.Dir)
-							}
-							if len(cmd.Argv) > osc7577.MinArgs {
-								t.Fatalf("too many args: %d", len(cmd.Argv))
-							}
-							seq, err := osc7577.Encode(osc7577.Report{PID: 1, Time: time.Now(), Command: &cmd}, token)
-							if err != nil {
-								t.Fatalf("Encode failed: %v", err)
-							}
-							if len(seq) > osc7577.MinSequence {
-								t.Fatalf("sequence too long: %d bytes", len(seq))
-							}
+	for _, want := range []options{
+		{fps: defaultFPS, color: "auto", lang: "auto"},
+		{fps: 60, color: "256", lang: "ja"},
+		{fps: 12, color: "truecolor", lang: "en"},
+	} {
+		cmd := resumeCommand("hitoiki", want)
+		if err := cmd.Validate(); err != nil {
+			t.Fatalf("invalid command %+v: %v", cmd, err)
+		}
+		if cmd.Dir != "" {
+			t.Fatalf("Dir should be empty: %q", cmd.Dir)
+		}
+		if len(cmd.Argv) > osc7577.MinArgs {
+			t.Fatalf("too many args: %d", len(cmd.Argv))
+		}
+		seq, err := osc7577.Encode(osc7577.Report{PID: 1, Time: time.Now(), Command: &cmd}, token)
+		if err != nil {
+			t.Fatalf("Encode failed: %v", err)
+		}
+		if len(seq) > osc7577.MinSequence {
+			t.Fatalf("sequence too long: %d bytes", len(seq))
+		}
 
-							got, err := parseOptions(cmd.Argv[1:], noEnv)
-							if err != nil {
-								t.Fatalf("parseOptions(%q) failed: %v", cmd.Argv[1:], err)
-							}
-							if got.place != want.place || got.weather != want.weather ||
-								got.fps != want.fps || got.seed != want.seed ||
-								got.color != want.color || got.lang != want.lang {
-								t.Fatalf("round-trip mismatch:\n got  = %+v\n want = %+v\n argv = %q", got, want, cmd.Argv)
-							}
-						}
-					}
-				}
-			}
+		got, err := parseOptions(cmd.Argv[1:], noEnv)
+		if err != nil {
+			t.Fatalf("parseOptions(%q) failed: %v", cmd.Argv[1:], err)
+		}
+		if got.fps != want.fps || got.color != want.color || got.lang != want.lang {
+			t.Fatalf("round-trip mismatch:\n got  = %+v\n want = %+v\n argv = %q", got, want, cmd.Argv)
 		}
 	}
 }
@@ -134,7 +111,7 @@ func TestResumeProgram(t *testing.T) {
 
 func TestNilResumerIsNoop(t *testing.T) {
 	var r *resumer
-	r.report(options{place: placeCity})
+	r.report(options{})
 	r.clear()
 }
 
@@ -167,7 +144,7 @@ func applyAllReports(t *testing.T, store *osc7577.Store, out []byte) int {
 	return len(payloads)
 }
 
-func TestLoopReportsStateChangesAndSignals(t *testing.T) {
+func TestLoopReportsAtStartAndOnResume(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		finish    func(keys chan key, signals chan os.Signal)
@@ -206,13 +183,10 @@ func TestLoopReportsStateChangesAndSignals(t *testing.T) {
 			resume := newResumer(&out, token, "hitoiki", nil)
 
 			initial := options{
-				weather: weather{kind: kindRain, level: 3, wind: 1},
-				place:   placeCity,
-				fps:     defaultFPS,
-				seed:    4242,
-				color:   "auto",
-				lang:    "ja",
-				text:    &japanese,
+				fps:   defaultFPS,
+				color: "auto",
+				lang:  "ja",
+				text:  &japanese,
 			}
 			keys := make(chan key)
 			signals := make(chan os.Signal)
@@ -233,16 +207,9 @@ func TestLoopReportsStateChangesAndSignals(t *testing.T) {
 				)
 			}()
 
-			// Move scene to temple (city -> paddy -> sea -> factory -> temple) and
-			// switch to snow, level 5, wind -1, thunder ON.
+			// Changing the scene and weather does not change the resume command.
 			for _, k := range []key{
-				keyPlace, keyPlace, keyPlace, keyPlace, // temple
-				keyKind,             // snow
-				keyUp, keyUp, keyUp, // level 5 (3rd press is a no-op)
-				keyLeft, keyLeft, // wind -1
-				keyThunder, // thunder ON
-				keyPause,   // pause does not re-report
-				keySummon,  // summon does not re-report
+				keyPlace, keyKind, keyUp, keyLeft, keyThunder, keyPause, keySummon,
 			} {
 				keys <- k
 			}
@@ -257,9 +224,8 @@ func TestLoopReportsStateChangesAndSignals(t *testing.T) {
 			}
 
 			count := applyAllReports(t, store, out.Bytes())
-			// initial(1) + place(4) + kind(1) + up(2) + left(2) + thunder(1) + resumed(1) = 12,
-			// plus 1 when cleared. Unchanged up / pause / summon do not report.
-			wantReports := 12
+			// initial(1) + resumed(1) = 2, plus 1 when cleared. Keys do not report.
+			wantReports := 2
 			if c.wantClear {
 				wantReports++
 			}
@@ -277,13 +243,9 @@ func TestLoopReportsStateChangesAndSignals(t *testing.T) {
 			if len(records) != 1 {
 				t.Fatalf("record count = %d, want 1", len(records))
 			}
-			restored, err := parseOptions(records[0].Argv[1:], func(string) string { return "" })
-			if err != nil {
-				t.Fatalf("parseOptions(%q) failed: %v", records[0].Argv, err)
-			}
-			wantWeather := weather{kind: kindSnow, level: 5, wind: -1, thunder: true}
-			if restored.place != placeTemple || restored.weather != wantWeather || restored.seed != 4242 || restored.lang != "ja" {
-				t.Errorf("restored = %+v, want temple / %+v / seed=4242 / lang=ja", restored, wantWeather)
+			want := []string{"hitoiki", "-lang", "ja"}
+			if got := records[0].Argv; !slices.Equal(got, want) {
+				t.Errorf("argv = %q, want %q", got, want)
 			}
 		})
 	}

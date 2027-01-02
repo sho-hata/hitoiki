@@ -4,13 +4,13 @@
 
 Pixel-art rain, snow and starry nights for your terminal. Run one command and the whole screen turns into a night scene.
 
-![A command typed in the left pane fills the right pane with rain over a city, snow on a temple, then a starry sky over a railway station](docs/demo.gif)
+![Using only the keyboard, the scene goes from rain and lightning over a city to snow, a blizzard on the paddies, a storm at sea, then a starry sky over the sea, a factory, a temple and a railway station](docs/keys.gif)
 
 - On rainy nights, city lights reflect off the wet street. On snowy nights, snow slowly piles up on the roofs and the ground. Ease it off all the way and the sky clears to the moon and the Milky Way
 - Six scenes: a city, rice paddies below the mountains, the sea, a factory district, a temple, and a railway station. The factory flare burns only under a starry sky, and a Shinkansen crosses the viaduct behind the station now and then. The station's commuter trains wear the colors of real lines around Tokyo or Osaka, picked at random
 - Press `enter` for a bolt of lightning, or a shooting star when the sky is clear
 - Press `q` to quit and get your screen back as it was
-- In terminals that support [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume), the current scene and weather are restored automatically when the terminal restarts
+- In terminals that support [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume), hitoiki starts again automatically when the terminal restarts. The scene and weather go back to the start
 
 "Hitoiki" (一息) is Japanese for "a breather".
 
@@ -38,13 +38,10 @@ gh attestation verify hitoiki_v1.0.0_darwin_arm64.zip --repo sho-hata/hitoiki \
 ```
 
 ```sh
-hitoiki                 # rain
-hitoiki -snow           # snow
-hitoiki -stars          # starry sky
-hitoiki -thunder        # thunderstorm
-hitoiki -snow -thunder  # thundersnow
-hitoiki -bg sea -stars  # starry sky over the sea
+hitoiki
 ```
+
+Every run starts in the city with rain at level 3 and builds new scenery. Change the scene and the weather with the [keys](#keys).
 
 ### Updating
 
@@ -62,13 +59,11 @@ hitoiki asks GitHub for the latest version each time it starts. To turn that off
 
 Once it is running, you can change both the weather and the scene from the keyboard.
 
-![Using only the keyboard, the scene goes from rain and lightning over a city to snow, a blizzard on the paddies, a storm at sea, then a starry sky over the sea, a factory, a temple and a railway station](docs/keys.gif)
-
 | Key | Action |
 |---|---|
 | `b` | Next scene: city → paddy → sea → factory → temple → station |
 | `s` | Switch between rain and snow (rain melts the snow on the ground) |
-| `t` | Turn lightning on / off |
+| `t` | Turn lightning on / off. The harder it falls, the more often it strikes |
 | `enter` | Strike a bolt of lightning. Under a starry sky, send a shooting star |
 | `↑` `↓` (`k` `j`) | Harder / lighter, from 0 to 5. At 0 the sky clears to stars; go back up and the previous weather returns. Rain at 5 is a storm, with some lightning even when it is turned off |
 | `←` `→` (`h` `l`) | Push the wind left / right |
@@ -81,14 +76,7 @@ The current weather and the available keys are always shown faintly on the botto
 
 | Option | Default | Description |
 |---|---|---|
-| `-bg PLACE` | `city` | Scene: `city` / `paddy` (mountains and rice paddies) / `sea` / `factory` / `temple` / `station` |
-| `-snow` | off | Snow instead of rain |
-| `-thunder` | off | Add lightning. Works with `-snow` |
-| `-level 0..5` | 3 | How hard it falls. 0 is a starry sky. With `-thunder`, higher levels also bring more lightning |
-| `-stars` | off | Starry sky. Same as `-level 0`, and takes precedence over `-level`. With `-snow`, you get a starry sky over snow-covered ground |
-| `-wind -3..3` | 1 | Wind. Negative blows left, positive blows right |
 | `-fps 1..60` | 24 | Frames per second |
-| `-seed N` | random | Number that decides the scenery. The same number at the same screen size gives the same scenery |
 | `-color MODE` | `auto` | `truecolor` / `256` / `auto` (decided from `COLORTERM`) |
 | `-lang MODE` | `auto` | Language of the screen, help and errors: `en` / `ja` / `auto` (Japanese if `LC_ALL`, `LC_MESSAGES` or `LANG` says so, otherwise English) |
 | `-update` | off | Install the latest release, if there is a newer one, and exit |

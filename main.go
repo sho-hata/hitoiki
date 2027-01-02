@@ -9,7 +9,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/signal"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,13 +19,11 @@ import (
 
 const defaultFPS = 24
 
-var placeNames = [placeCount]string{"city", "paddy", "sea", "factory", "temple", "station"}
+// initialWeather is the sky every run starts with; keys change it from there.
+var initialWeather = weather{kind: kindRain, level: 3, wind: 1}
 
 type options struct {
-	weather
-	place     placeKind
 	fps       int
-	seed      uint64
 	color     string
 	lang      string
 	trueColor bool
@@ -68,18 +65,9 @@ func update() error {
 
 func parseOptions(args []string, getenv func(string) string) (options, error) {
 	var opts options
-	var place string
-	var snow, stars bool
 	flags := flag.NewFlagSet("hitoiki", flag.ContinueOnError)
 	flags.SetOutput(new(strings.Builder)) // usage and errors are printed in main
-	flags.StringVar(&place, "bg", "city", "")
-	flags.BoolVar(&snow, "snow", false, "")
-	flags.BoolVar(&stars, "stars", false, "")
-	flags.BoolVar(&opts.thunder, "thunder", false, "")
-	flags.IntVar(&opts.level, "level", 3, "")
-	flags.IntVar(&opts.wind, "wind", 1, "")
 	flags.IntVar(&opts.fps, "fps", defaultFPS, "")
-	flags.Uint64Var(&opts.seed, "seed", rand.Uint64(), "")
 	flags.StringVar(&opts.color, "color", "auto", "")
 	flags.StringVar(&opts.lang, "lang", "auto", "")
 	flags.BoolVar(&opts.update, "update", false, "")
@@ -95,23 +83,8 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 		return opts, fmt.Errorf(text.badLang, opts.lang)
 	case flags.NArg() > 0:
 		return opts, fmt.Errorf(text.extraArg, flags.Arg(0))
-	case opts.level < minLevel || opts.level > maxLevel:
-		return opts, fmt.Errorf(text.badLevel, minLevel, maxLevel, opts.level)
-	case abs(opts.wind) > maxWind:
-		return opts, fmt.Errorf(text.badWind, maxWind, maxWind, opts.wind)
 	case opts.fps < 1 || opts.fps > 60:
 		return opts, fmt.Errorf(text.badFPS, opts.fps)
-	}
-	index := slices.Index(placeNames[:], place)
-	if index < 0 {
-		return opts, fmt.Errorf(text.badPlace, place)
-	}
-	opts.place = placeKind(index)
-	if snow {
-		opts.kind = kindSnow
-	}
-	if stars {
-		opts.level = minLevel
 	}
 	switch opts.color {
 	case "auto":
@@ -173,6 +146,7 @@ func loop(
 
 	screen := &renderer{out: out, trueColor: opts.trueColor}
 	var view *scene
+	place, sky, seed := placeCity, initialWeather, rand.Uint64()
 	paused, newer := false, ""
 	hud, notice := "", ""
 	hudDirty, frameDirty := true, true
@@ -194,21 +168,17 @@ func loop(
 				resume.clear()
 				return nil
 			}
-			beforePlace, beforeWeather := opts.place, opts.weather
 			switch {
 			case k == keyPause:
 				paused = !paused
 			case k == keyPlace:
-				opts.place = (opts.place + 1) % placeCount
+				place = (place + 1) % placeCount
 			case k == keySummon && view != nil && !paused:
 				view.summon()
 			}
-			opts.weather = opts.press(k)
+			sky = sky.press(k)
 			if view != nil {
-				view.setWeather(opts.weather)
-			}
-			if opts.place != beforePlace || opts.weather != beforeWeather {
-				resume.report(opts)
+				view.setWeather(sky)
 			}
 			hudDirty, frameDirty = true, true
 		case newer = <-newerFound:
@@ -226,8 +196,8 @@ func loop(
 				screen.resize(cols, rows)
 				hudDirty, frameDirty = true, true
 			}
-			if view == nil || resized || view.place != opts.place {
-				next := newScene(cols, rows*2, opts.place, opts.weather, opts.seed)
+			if view == nil || resized || view.place != place {
+				next := newScene(cols, rows*2, place, sky, seed)
 				if view != nil {
 					next.inherit(view)
 				}
@@ -246,7 +216,7 @@ func loop(
 			}
 			if hudDirty {
 				notice = updateText(newer, cols)
-				hud = opts.text.hudText(opts.place, opts.weather, paused, cols)
+				hud = opts.text.hudText(place, sky, paused, cols)
 				hudDirty = false
 			}
 			frameDirty = false
