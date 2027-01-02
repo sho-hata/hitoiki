@@ -50,9 +50,9 @@ func TestResumeCommandRoundTrip(t *testing.T) {
 	noEnv := func(string) string { return "" }
 
 	for _, want := range []options{
-		{fps: defaultFPS, color: "auto", lang: "auto"},
-		{fps: 60, color: "256", lang: "ja"},
-		{fps: 12, color: "truecolor", lang: "en"},
+		{lang: "auto"},
+		{lang: "ja"},
+		{lang: "en"},
 	} {
 		cmd := resumeCommand("hitoiki", want)
 		if err := cmd.Validate(); err != nil {
@@ -76,7 +76,7 @@ func TestResumeCommandRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parseOptions(%q) failed: %v", cmd.Argv[1:], err)
 		}
-		if got.fps != want.fps || got.color != want.color || got.lang != want.lang {
+		if got.lang != want.lang {
 			t.Fatalf("round-trip mismatch:\n got  = %+v\n want = %+v\n argv = %q", got, want, cmd.Argv)
 		}
 	}
@@ -187,10 +187,8 @@ func TestLoopReportsAtStartAndOnResume(t *testing.T) {
 			resume := newResumer(token, "hitoiki", nil)
 
 			initial := options{
-				fps:   defaultFPS,
-				color: "auto",
-				lang:  "ja",
-				text:  &japanese,
+				lang: "ja",
+				text: &japanese,
 			}
 			keys := make(chan key)
 			signals := make(chan os.Signal)

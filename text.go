@@ -25,8 +25,6 @@ type messages struct {
 
 	notTerminal string
 	extraArg    string
-	badFPS      string
-	badColor    string
 	badLang     string
 }
 
@@ -131,12 +129,9 @@ Usage:
   hitoiki [options]
 
 Options:
-  -fps 1..60    frames per second (default 24)
-  -color MODE   auto / truecolor / 256 (default auto)
   -lang MODE    language: auto / en / ja (default auto, from your locale)
   -update       install the latest release, if there is a newer one, and exit
-
-Every run starts in the city with rain at level 3; change it with the keys.
+  -v            print the version and exit
 
 Keys:
   b             next scene: city → paddy → sea → factory → temple → station
@@ -147,8 +142,6 @@ Keys:
   ← → (h l)     push the wind left / right
   space         pause
   q esc Ctrl-C  quit
-
-Under a starry sky, s / t / wind do nothing and disappear from the hints.
 `,
 	levels: map[weatherKind][maxLevel + 1]string{
 		kindRain: {"starry", "drizzle", "light rain", "rain", "heavy rain", "storm"},
@@ -167,8 +160,6 @@ Under a starry sky, s / t / wind do nothing and disappear from the hints.
 
 	notTerminal: "run this directly in a terminal (pipes and redirects are not supported)",
 	extraArg:    "unexpected argument: %s",
-	badFPS:      "-fps must be from 1 to 60: %d",
-	badColor:    "-color must be auto, truecolor or 256: %s",
 	badLang:     "-lang must be auto, en or ja: %s",
 }
 
@@ -179,12 +170,9 @@ var japanese = messages{
   hitoiki [オプション]
 
 オプション:
-  -fps 1..60    1 秒あたりのコマ数（既定 24）
-  -color MODE   auto / truecolor / 256（既定 auto）
   -lang MODE    表示の言語。auto / en / ja（既定 auto。OS の言語設定に合わせる）
   -update       新しい版が出ていれば入れ替えて、終了する
-
-起動すると、毎回、街に雨（強さ 3）が降る。背景と天気はキーで変える。
+  -v            バージョンを表示して、終了する
 
 操作:
   b             背景を街 → 山と田んぼ → 海 → 工場地帯 → 寺 → 駅の順に切り替える
@@ -195,8 +183,6 @@ var japanese = messages{
   ← → (h l)     風を左へ / 右へ
   space         一時停止
   q esc Ctrl-C  終了
-
-星空では、効かないキー（s / t / 風）は案内から消える。
 `,
 	levels: map[weatherKind][maxLevel + 1]string{
 		kindRain: {"星空", "小雨", "雨", "本降り", "大雨", "嵐"},
@@ -216,7 +202,5 @@ var japanese = messages{
 
 	notTerminal: "ターミナルで直接実行してください（パイプやリダイレクトには対応していません）",
 	extraArg:    "余分な引数です: %s",
-	badFPS:      "-fps は 1 から 60 までです: %d",
-	badColor:    "-color は auto / truecolor / 256 のどれかです: %s",
 	badLang:     "-lang は auto / en / ja のどれかです: %s",
 }

@@ -53,13 +53,13 @@ func BenchmarkFrame(b *testing.B) {
 						s := newScene(size.cols, size.rows*2, place, w.now, 1)
 						var buf []byte
 						for range 48 { // settle transitions and fill the diff buffer
-							s.update(1.0 / defaultFPS)
+							s.update(1.0 / fps)
 							buf = r.frame(buf, s.draw(), "")[:0]
 						}
 						b.ReportAllocs()
 						b.ResetTimer()
 						for b.Loop() {
-							s.update(1.0 / defaultFPS)
+							s.update(1.0 / fps)
 							buf = out.write(r.frame(buf, s.draw(), ""))
 						}
 						b.ReportMetric(float64(out.total)/float64(b.N), "B/frame")
