@@ -152,7 +152,8 @@ func loop(
 	}
 	writes := make(chan written, 1)
 	writing := false
-	var buf, pending []byte
+	var buf []byte
+	var pending []resumeAction
 	defer func() {
 		if writing {
 			w := <-writes // let the last write finish before the caller restores the screen
@@ -160,8 +161,8 @@ func loop(
 				return
 			}
 		}
-		if len(pending) > 0 {
-			_, _ = out.Write(pending)
+		if b := resume.appendAll(nil, pending, opts); len(b) > 0 {
+			_, _ = out.Write(b)
 		}
 	}()
 
@@ -173,13 +174,12 @@ func loop(
 	hudDirty, frameDirty := true, true
 	last := time.Now()
 	flush := func() {
-		drawFrame := frameDirty && view != nil
-		if writing || (!drawFrame && len(pending) == 0) {
+		if writing {
 			return
 		}
-		buf = append(buf[:0], pending...)
+		buf = resume.appendAll(buf[:0], pending, opts)
 		pending = pending[:0]
-		if drawFrame {
+		if frameDirty && view != nil {
 			if hudDirty {
 				notice = updateText(newer, screen.cols)
 				hud = opts.text.hudText(place, sky, paused, screen.cols)
@@ -187,6 +187,9 @@ func loop(
 			}
 			frameDirty = false
 			buf = screen.frame(buf, view.draw(), notice, hud)
+		}
+		if len(buf) == 0 {
+			return
 		}
 		writing = true
 		go func(b []byte) {
@@ -196,24 +199,24 @@ func loop(
 		buf = nil
 	}
 
-	pending = resume.appendReport(pending, opts)
+	pending = append(pending, resumeReport)
 	flush()
 	for {
 		select {
 		case sig := <-signals:
 			if sig == os.Interrupt {
-				pending = resume.appendClear(pending)
+				pending = append(pending, resumeClear)
 			}
 			return nil
 		case <-resumed:
-			pending = resume.appendReport(pending, opts)
+			pending = append(pending, resumeReport)
 			flush()
 		case k, ok := <-keys:
 			if !ok {
 				return nil
 			}
 			if k == keyQuit {
-				pending = resume.appendClear(pending)
+				pending = append(pending, resumeClear)
 				return nil
 			}
 			switch {

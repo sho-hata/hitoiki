@@ -26,6 +26,29 @@ func newResumer(token osc7577.Token, arg0 string, executable func() (string, err
 	return r
 }
 
+// resumeAction is a message for the terminal that waits for its turn to be
+// written.
+type resumeAction uint8
+
+const (
+	resumeReport resumeAction = iota
+	resumeClear
+)
+
+// appendAll encodes actions. Call it right before writing: each message carries
+// the current time, and the terminal ignores one that arrives too late.
+func (r *resumer) appendAll(dst []byte, actions []resumeAction, opts options) []byte {
+	for _, a := range actions {
+		switch a {
+		case resumeReport:
+			dst = r.appendReport(dst, opts)
+		case resumeClear:
+			dst = r.appendClear(dst)
+		}
+	}
+	return dst
+}
+
 func (r *resumer) appendReport(dst []byte, opts options) []byte {
 	if r == nil {
 		return dst

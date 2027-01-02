@@ -6,6 +6,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/sho-hata/osc7577"
@@ -92,4 +93,61 @@ func TestLoopKeepsHandlingKeysWhileOutputStalls(t *testing.T) {
 	if records := store.Records(); len(records) != 0 {
 		t.Errorf("records remaining after quit clear: %+v", records)
 	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+// Reports queued behind a stalled write must carry the time they are sent. The
+// terminal ignores one older than osc7577.DefaultWindow, and would then start
+// hitoiki again although the user quit it.
+func TestReportsStayFreshWhileOutputStalls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		token := osc7577.NewToken()
+		store := newTestStore(token)
+		started, release := make(chan struct{}), make(chan struct{})
+		stalled, reports := false, 0
+		out := writerFunc(func(p []byte) (int, error) {
+			if !stalled && bytes.Contains(p, []byte("\x1b[?2026h")) {
+				stalled = true
+				close(started)
+				<-release
+			}
+			for _, payload := range extractOSC7577(p) {
+				reports++
+				if err := store.Apply(payload); err != nil {
+					t.Errorf("report %d: %v", reports, err)
+				}
+			}
+			return len(p), nil
+		})
+		keys := make(chan key)
+		resumed := make(chan os.Signal)
+		opts := options{fps: 1, color: "auto", lang: "en", text: &english}
+		done := make(chan error, 1)
+		go func() {
+			done <- loop(opts, out, func() (int, int, error) { return 80, 24, nil },
+				newResumer(token, "hitoiki", nil), keys, make(chan os.Signal), resumed, make(chan string))
+		}()
+
+		<-started
+		if len(store.Records()) != 1 {
+			t.Error("no record before the stall")
+		}
+		resumed <- syscall.SIGCONT
+		keys <- keyQuit
+		time.Sleep(osc7577.DefaultWindow + 2*time.Second)
+		close(release)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+
+		if reports != 3 { // start, SIGCONT, quit
+			t.Errorf("report count = %d, want 3", reports)
+		}
+		if records := store.Records(); len(records) != 0 {
+			t.Errorf("records remaining after quit: %+v", records)
+		}
+	})
 }
