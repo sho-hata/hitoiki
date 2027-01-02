@@ -1,7 +1,7 @@
 package main
 
 import (
-	"io"
+	"bytes"
 	"path/filepath"
 	"strconv"
 
@@ -11,33 +11,60 @@ import (
 // resumer uses OSC 7577 to tell the terminal how to start hitoiki again. A nil
 // resumer is a no-op (for terminals without OSC 7577 support).
 type resumer struct {
+	buf      bytes.Buffer
 	reporter *osc7577.Reporter
 	program  string
 }
 
-func newResumer(out io.Writer, token osc7577.Token, arg0 string, executable func() (string, error)) *resumer {
+func newResumer(token osc7577.Token, arg0 string, executable func() (string, error)) *resumer {
 	program := resumeProgram(arg0, executable)
-	if out == nil || program == "" {
+	if program == "" {
 		return nil
 	}
-	return &resumer{
-		reporter: &osc7577.Reporter{W: out, Token: token},
-		program:  program,
-	}
+	r := &resumer{program: program}
+	r.reporter = &osc7577.Reporter{W: &r.buf, Token: token}
+	return r
 }
 
-func (r *resumer) report(opts options) {
-	if r == nil {
-		return
+// resumeAction is a message for the terminal that waits for its turn to be
+// written.
+type resumeAction uint8
+
+const (
+	resumeReport resumeAction = iota
+	resumeClear
+)
+
+// appendAll encodes actions. Call it right before writing: each message carries
+// the current time, and the terminal ignores one that arrives too late.
+func (r *resumer) appendAll(dst []byte, actions []resumeAction, opts options) []byte {
+	for _, a := range actions {
+		switch a {
+		case resumeReport:
+			dst = r.appendReport(dst, opts)
+		case resumeClear:
+			dst = r.appendClear(dst)
+		}
 	}
+	return dst
+}
+
+func (r *resumer) appendReport(dst []byte, opts options) []byte {
+	if r == nil {
+		return dst
+	}
+	r.buf.Reset()
 	_ = r.reporter.Report(resumeCommand(r.program, opts))
+	return append(dst, r.buf.Bytes()...)
 }
 
-func (r *resumer) clear() {
+func (r *resumer) appendClear(dst []byte) []byte {
 	if r == nil {
-		return
+		return dst
 	}
+	r.buf.Reset()
 	_ = r.reporter.Clear()
+	return append(dst, r.buf.Bytes()...)
 }
 
 // resumeCommand builds the command that starts hitoiki with the same options.

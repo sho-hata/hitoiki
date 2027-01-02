@@ -177,12 +177,9 @@ func TestUpdateText(t *testing.T) {
 
 func TestHUDLinesEndAtBottom(t *testing.T) {
 	for _, rows := range []int{1, 5} {
-		var out bytes.Buffer
-		r := &renderer{out: &out, trueColor: true}
+		r := &renderer{trueColor: true}
 		r.resize(20, rows)
-		if err := r.draw(newCanvas(20, rows*2), "notice", "hint"); err != nil {
-			t.Fatal(err)
-		}
+		r.frame(nil, newCanvas(20, rows*2), "notice", "hint")
 		lineOf := func(row int) (text string) {
 			for _, c := range r.prev[row*r.cols : (row+1)*r.cols] {
 				if c.char > 0 {

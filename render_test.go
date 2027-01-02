@@ -59,19 +59,25 @@ func (f *fakeTerminal) escape(params string, final byte) {
 	switch {
 	case final == 'H':
 		f.row, f.col = n[0]-1, n[1]-1
-	case final == 'm' && len(n) == 5:
-		c := rgb{uint8(n[2]), uint8(n[3]), uint8(n[4])}
-		if n[0] == 38 {
-			f.pen.top = c
-		} else {
-			f.pen.bottom = c
-		}
-	case final == 'm' && len(n) == 3 && n[1] == 5:
-		c := rgb{r: uint8(n[2])}
-		if n[0] == 38 {
-			f.pen.top = c
-		} else {
-			f.pen.bottom = c
+	case final == 'C':
+		f.col += max(1, n[0])
+	case final == 'm' && len(n) > 1:
+		for len(n) > 0 {
+			var c rgb
+			target := n[0]
+			switch n[1] {
+			case 2:
+				c, n = rgb{uint8(n[2]), uint8(n[3]), uint8(n[4])}, n[5:]
+			case 5:
+				c, n = rgb{r: uint8(n[2])}, n[3:]
+			default:
+				f.t.Fatalf("unknown SGR: %q", params)
+			}
+			if target == 38 {
+				f.pen.top = c
+			} else {
+				f.pen.bottom = c
+			}
 		}
 	case final == 'm', final == 'J', strings.HasPrefix(params, "?2026"):
 	default:
@@ -83,7 +89,7 @@ func TestRendererMatchesCanvas(t *testing.T) {
 	const cols, rows = 60, 20
 	for _, trueColor := range []bool{true, false} {
 		term := &fakeTerminal{t: t, cols: cols, cells: make([]cell, cols*rows)}
-		r := &renderer{out: term, trueColor: trueColor}
+		r := &renderer{trueColor: trueColor}
 		r.resize(cols, rows)
 		s := newScene(cols, rows*2, placeCity, weather{level: 4, wind: 2}, 1)
 		huds := []string{"", "↑↓ 嵐 5/5  ←→ 風 >>>", "雨 a雪", "a雨 雪", ""}
@@ -91,9 +97,7 @@ func TestRendererMatchesCanvas(t *testing.T) {
 			s.update(testStep)
 			c := s.draw()
 			hud := huds[i/20]
-			if err := r.draw(c, hud); err != nil {
-				t.Fatal(err)
-			}
+			term.Write(r.frame(nil, c, hud))
 			if term.row != rows-1 || term.col != cols-1 {
 				t.Fatalf("trueColor=%v frame %d: cursor left at (%d, %d), want bottom-right", trueColor, i, term.col, term.row)
 			}
@@ -224,27 +228,36 @@ func TestMessagesAreComplete(t *testing.T) {
 }
 
 func TestRendererWritesOnlyChanges(t *testing.T) {
-	var out bytes.Buffer
-	r := &renderer{out: &out, trueColor: true}
+	r := &renderer{trueColor: true}
 	r.resize(10, 5)
 	c := newCanvas(10, 10)
-	r.draw(c, "")
-	out.Reset()
-	r.draw(c, "")
-	if strings.ContainsAny(out.String(), " ▀") {
-		t.Errorf("wrote cells despite no changes: %q", out.String())
+	r.frame(nil, c, "")
+	out := string(r.frame(nil, c, ""))
+	if strings.ContainsAny(out, " ▀") {
+		t.Errorf("wrote cells despite no changes: %q", out)
 	}
 	c.set(3, 4, rgb{255, 0, 0})
-	out.Reset()
-	r.draw(c, "")
-	if n := strings.Count(out.String(), "▀"); n != 1 || !strings.Contains(out.String(), "\x1b[3;4H") {
-		t.Errorf("expected exactly 1 cell written: %q", out.String())
+	out = string(r.frame(nil, c, ""))
+	if n := strings.Count(out, "▀"); n != 1 || !strings.Contains(out, "\x1b[3;4H") {
+		t.Errorf("expected exactly 1 cell written: %q", out)
+	}
+}
+
+// A resize must not show a blank screen between the clear and the redraw.
+func TestRendererClearsInsideSynchronizedUpdate(t *testing.T) {
+	r := &renderer{trueColor: true}
+	r.resize(10, 5)
+	out := string(r.frame(nil, newCanvas(10, 10)))
+	if !strings.HasPrefix(out, "\x1b[?2026h") || !strings.Contains(out, "\x1b[2J") {
+		t.Errorf("clear is outside the synchronized update: %q", out)
+	}
+	if out := string(r.frame(nil, newCanvas(10, 10))); strings.Contains(out, "\x1b[2J") {
+		t.Errorf("cleared again without a resize: %q", out)
 	}
 }
 
 func TestRenderer256DiffsMappedColors(t *testing.T) {
-	var out bytes.Buffer
-	r := &renderer{out: &out, trueColor: false}
+	r := &renderer{trueColor: false}
 	r.resize(4, 2)
 	c := newCanvas(4, 4)
 	a, b := rgb{10, 10, 10}, rgb{12, 12, 12}
@@ -253,23 +266,18 @@ func TestRenderer256DiffsMappedColors(t *testing.T) {
 	}
 	c.set(1, 0, a)
 	c.set(1, 1, b)
-	r.draw(c, "")
-	if strings.Contains(out.String(), "▀") {
-		t.Errorf("expected solid space when top and bottom map to same 256-color: %q", out.String())
+	if out := string(r.frame(nil, c, "")); strings.Contains(out, "▀") {
+		t.Errorf("expected solid space when top and bottom map to same 256-color: %q", out)
 	}
 
 	c.set(1, 0, b)
-	out.Reset()
-	r.draw(c, "")
-	if strings.ContainsAny(out.String(), " ▀") {
-		t.Errorf("wrote cells despite identical 256-color index: %q", out.String())
+	if out := string(r.frame(nil, c, "")); strings.ContainsAny(out, " ▀") {
+		t.Errorf("wrote cells despite identical 256-color index: %q", out)
 	}
 
 	c.set(1, 0, rgb{255, 0, 0})
-	out.Reset()
-	r.draw(c, "")
-	if n := strings.Count(out.String(), "▀"); n != 1 || !strings.Contains(out.String(), "\x1b[1;2H") {
-		t.Errorf("expected exactly 1 cell written: %q", out.String())
+	if out := string(r.frame(nil, c, "")); strings.Count(out, "▀") != 1 || !strings.Contains(out, "\x1b[1;2H") {
+		t.Errorf("expected exactly 1 cell written: %q", out)
 	}
 }
 

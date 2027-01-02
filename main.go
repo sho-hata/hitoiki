@@ -45,7 +45,7 @@ func main() {
 	default:
 		var resume *resumer
 		if hasToken {
-			resume = newResumer(os.Stdout, token, os.Args[0], os.Executable)
+			resume = newResumer(token, os.Args[0], os.Executable)
 		}
 		err = run(opts, resume)
 	}
@@ -123,13 +123,14 @@ func run(opts options, resume *resumer) error {
 	go readKeys(os.Stdin, keys)
 	newerFound := watchForUpdate(os.Getenv)
 
-	return loop(opts, os.Stdout, func() (int, int, error) {
+	return loop(opts, rand.Uint64(), os.Stdout, func() (int, int, error) {
 		return term.GetSize(stdout)
 	}, resume, keys, signals, resumed, newerFound)
 }
 
 func loop(
 	opts options,
+	seed uint64,
 	out io.Writer,
 	size func() (int, int, error),
 	resume *resumer,
@@ -137,35 +138,89 @@ func loop(
 	signals <-chan os.Signal,
 	resumed <-chan os.Signal,
 	newerFound <-chan string,
-) error {
-	resume.report(opts)
-
+) (err error) {
 	frame := time.Second / time.Duration(opts.fps)
 	ticker := time.NewTicker(frame)
 	defer ticker.Stop()
 
-	screen := &renderer{out: out, trueColor: opts.trueColor}
+	// All terminal output goes through one goroutine, at most one write at a time.
+	// A terminal that reads slowly (large window, SSH, slow emulator) then lowers
+	// the frame rate instead of slowing the animation clock or delaying key and
+	// signal handling.
+	type written struct {
+		buf []byte
+		err error
+	}
+	writes := make(chan written, 1)
+	writing := false
+	var buf []byte
+	var pending []resumeAction
+	defer func() {
+		if writing {
+			w := <-writes // let the last write finish before the caller restores the screen
+			if w.err != nil {
+				if err == nil {
+					err = w.err
+				}
+				return
+			}
+		}
+		if b := resume.appendAll(nil, pending, opts); len(b) > 0 {
+			_, _ = out.Write(b)
+		}
+	}()
+
+	screen := &renderer{trueColor: opts.trueColor}
 	var view *scene
-	place, sky, seed := placeCity, initialWeather, rand.Uint64()
+	place, sky := placeCity, initialWeather
 	paused, newer := false, ""
 	hud, notice := "", ""
 	hudDirty, frameDirty := true, true
 	last := time.Now()
+	flush := func() {
+		if writing {
+			return
+		}
+		buf = resume.appendAll(buf[:0], pending, opts)
+		pending = pending[:0]
+		if frameDirty && view != nil {
+			if hudDirty {
+				notice = updateText(newer, screen.cols)
+				hud = opts.text.hudText(place, sky, paused, screen.cols)
+				hudDirty = false
+			}
+			frameDirty = false
+			buf = screen.frame(buf, view.draw(), notice, hud)
+		}
+		if len(buf) == 0 {
+			return
+		}
+		writing = true
+		go func(b []byte) {
+			_, err := out.Write(b)
+			writes <- written{b, err}
+		}(buf)
+		buf = nil
+	}
+
+	pending = append(pending, resumeReport)
+	flush()
 	for {
 		select {
 		case sig := <-signals:
 			if sig == os.Interrupt {
-				resume.clear()
+				pending = append(pending, resumeClear)
 			}
 			return nil
 		case <-resumed:
-			resume.report(opts)
+			pending = append(pending, resumeReport)
+			flush()
 		case k, ok := <-keys:
 			if !ok {
 				return nil
 			}
 			if k == keyQuit {
-				resume.clear()
+				pending = append(pending, resumeClear)
 				return nil
 			}
 			switch {
@@ -183,7 +238,14 @@ func loop(
 			hudDirty, frameDirty = true, true
 		case newer = <-newerFound:
 			hudDirty, frameDirty = true, true
-		case now := <-ticker.C:
+		case w := <-writes:
+			writing, buf = false, w.buf
+			if w.err != nil {
+				pending = nil
+				return w.err
+			}
+			flush() // send queued reports or catch up if ticks passed while the terminal was busy
+		case <-ticker.C:
 			cols, rows, err := size()
 			if err != nil {
 				return err
@@ -204,25 +266,16 @@ func loop(
 				view = next
 				frameDirty = true
 			}
-			// Cap dt so stalled output or waking from sleep does not make drops jump.
+			// Measure dt from the clock, not the tick's timestamp, which is stale when
+			// the tick waited. Cap it so waking from sleep does not make drops jump.
+			now := time.Now()
 			elapsed := min(now.Sub(last), 100*time.Millisecond)
 			last = now
 			if !paused {
 				view.update(elapsed.Seconds())
 				frameDirty = true
 			}
-			if !frameDirty {
-				continue
-			}
-			if hudDirty {
-				notice = updateText(newer, cols)
-				hud = opts.text.hudText(place, sky, paused, cols)
-				hudDirty = false
-			}
-			frameDirty = false
-			if err := screen.draw(view.draw(), notice, hud); err != nil {
-				return err
-			}
+			flush()
 		}
 	}
 }
