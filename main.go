@@ -28,6 +28,7 @@ type options struct {
 	lang      string
 	trueColor bool
 	update    bool
+	version   bool
 	text      *messages
 }
 
@@ -40,6 +41,8 @@ func main() {
 	}
 	switch {
 	case err != nil:
+	case opts.version:
+		fmt.Println(currentVersion())
 	case opts.update:
 		err = update()
 	default:
@@ -71,6 +74,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	flags.StringVar(&opts.color, "color", "auto", "")
 	flags.StringVar(&opts.lang, "lang", "auto", "")
 	flags.BoolVar(&opts.update, "update", false, "")
+	flags.BoolVar(&opts.version, "v", false, "")
 	err := flags.Parse(args)
 	// Resolve the language first so usage and parse errors use the same language.
 	text, known := languageOf(opts.lang, getenv)

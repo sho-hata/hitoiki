@@ -79,6 +79,7 @@ Homebrew で入れたものは `brew upgrade` で、それ以外はリリース�
 | `-color MODE` | `auto` | `truecolor` / `256` / `auto`（`COLORTERM` を見て決める） |
 | `-lang MODE` | `auto` | 画面・使い方・エラーの言語。`en` / `ja` / `auto`（`LC_ALL`・`LC_MESSAGES`・`LANG` を見て、日本語の設定なら日本語、ほかは英語） |
 | `-update` | なし | 新しい版が出ていれば入れ替えて、終了する |
+| `-v` | なし | バージョンを表示して、終了する |
 
 80×24 以上の画面を想定している。256 色では紺色を出せず、夜空が灰色になる。SSH 越しなどで描画が重いときは `-fps` を下げる。
 

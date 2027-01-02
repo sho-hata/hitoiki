@@ -213,7 +213,7 @@ func TestLanguage(t *testing.T) {
 // Ensure no flag or message is added to only one language.
 func TestMessagesAreComplete(t *testing.T) {
 	for name, m := range map[string]*messages{"english": &english, "japanese": &japanese} {
-		for _, flag := range []string{"-fps", "-color", "-lang", "-update"} {
+		for _, flag := range []string{"-fps", "-color", "-lang", "-update", "-v"} {
 			if !strings.Contains(m.usage, "\n  "+flag+" ") {
 				t.Errorf("%s usage is missing %s", name, flag)
 			}
@@ -329,6 +329,9 @@ func TestParseOptions(t *testing.T) {
 	}
 	if opts, _ := parseOptions(nil, env("")); opts.trueColor {
 		t.Error("enabled truecolor without COLORTERM")
+	}
+	if opts, err := parseOptions([]string{"-v"}, env("")); err != nil || !opts.version {
+		t.Errorf("-v: opts = %+v, err = %v", opts, err)
 	}
 	for _, args := range [][]string{
 		{"-fps", "0"}, {"-fps", "61"}, {"-color", "x"}, {"rain"}, {"-x"},
