@@ -137,7 +137,7 @@ func loop(
 	signals <-chan os.Signal,
 	resumed <-chan os.Signal,
 	newerFound <-chan string,
-) error {
+) (err error) {
 	frame := time.Second / time.Duration(opts.fps)
 	ticker := time.NewTicker(frame)
 	defer ticker.Stop()
@@ -158,6 +158,9 @@ func loop(
 		if writing {
 			w := <-writes // let the last write finish before the caller restores the screen
 			if w.err != nil {
+				if err == nil {
+					err = w.err
+				}
 				return
 			}
 		}

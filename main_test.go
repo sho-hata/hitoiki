@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"sync"
 	"syscall"
@@ -135,7 +136,7 @@ func TestReportsStayFreshWhileOutputStalls(t *testing.T) {
 		if len(store.Records()) != 1 {
 			t.Error("no record before the stall")
 		}
-		resumed <- syscall.SIGCONT
+		resumed <- syscall.SIGTERM // dummy value; SIGCONT does not exist on Windows
 		keys <- keyQuit
 		time.Sleep(osc7577.DefaultWindow + 2*time.Second)
 		close(release)
@@ -150,4 +151,29 @@ func TestReportsStayFreshWhileOutputStalls(t *testing.T) {
 			t.Errorf("records remaining after quit: %+v", records)
 		}
 	})
+}
+
+// Quitting must not hide that the write in flight failed.
+func TestLoopReturnsWriteErrorAfterQuit(t *testing.T) {
+	failed := errors.New("write failed")
+	started, release := make(chan struct{}), make(chan struct{})
+	out := writerFunc(func([]byte) (int, error) {
+		close(started)
+		<-release
+		return 0, failed
+	})
+	keys := make(chan key)
+	opts := options{fps: 60, color: "auto", lang: "en", text: &english}
+	done := make(chan error, 1)
+	go func() {
+		done <- loop(opts, out, func() (int, int, error) { return 80, 24, nil },
+			nil, keys, make(chan os.Signal), make(chan os.Signal), make(chan string))
+	}()
+
+	<-started
+	keys <- keyQuit
+	close(release)
+	if err := <-done; !errors.Is(err, failed) {
+		t.Errorf("loop returned %v, want %v", err, failed)
+	}
 }
