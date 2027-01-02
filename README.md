@@ -76,13 +76,11 @@ The current weather and the available keys are always shown faintly on the botto
 
 | Option | Default | Description |
 |---|---|---|
-| `-fps 1..60` | 24 | Frames per second |
-| `-color MODE` | `auto` | `truecolor` / `256` / `auto` (decided from `COLORTERM`) |
 | `-lang MODE` | `auto` | Language of the screen, help and errors: `en` / `ja` / `auto` (Japanese if `LC_ALL`, `LC_MESSAGES` or `LANG` says so, otherwise English) |
 | `-update` | off | Install the latest release, if there is a newer one, and exit |
 | `-v` | off | Print the version and exit |
 
-It is designed for terminals of 80×24 or larger. 256 colors cannot express navy blue, so the night sky turns gray. If drawing is slow, for example over SSH, lower `-fps`.
+It is designed for terminals of 80×24 or larger. The color depth is decided from the environment variables `COLORTERM` and `TERM`. 256 colors cannot express navy blue, so the night sky turns gray. If that happens in a terminal that supports truecolor, for example over SSH, start it with `COLORTERM=truecolor hitoiki`.
 
 **Flashing lights:** the screen brightens slightly when lightning strikes. The flash is kept soft, but you can trigger it repeatedly with `enter`, so take care if you are sensitive to flashing lights.
 

@@ -17,14 +17,12 @@ import (
 	"golang.org/x/term"
 )
 
-const defaultFPS = 24
+const fps = 24
 
 // initialWeather is the sky every run starts with; keys change it from there.
 var initialWeather = weather{kind: kindRain, level: 3, wind: 1}
 
 type options struct {
-	fps       int
-	color     string
 	lang      string
 	trueColor bool
 	update    bool
@@ -70,8 +68,6 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	var opts options
 	flags := flag.NewFlagSet("hitoiki", flag.ContinueOnError)
 	flags.SetOutput(new(strings.Builder)) // usage and errors are printed in main
-	flags.IntVar(&opts.fps, "fps", defaultFPS, "")
-	flags.StringVar(&opts.color, "color", "auto", "")
 	flags.StringVar(&opts.lang, "lang", "auto", "")
 	flags.BoolVar(&opts.update, "update", false, "")
 	flags.BoolVar(&opts.version, "v", false, "")
@@ -87,19 +83,9 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 		return opts, fmt.Errorf(text.badLang, opts.lang)
 	case flags.NArg() > 0:
 		return opts, fmt.Errorf(text.extraArg, flags.Arg(0))
-	case opts.fps < 1 || opts.fps > 60:
-		return opts, fmt.Errorf(text.badFPS, opts.fps)
 	}
-	switch opts.color {
-	case "auto":
-		value := getenv("COLORTERM")
-		opts.trueColor = value == "truecolor" || value == "24bit" || strings.HasSuffix(getenv("TERM"), "-direct")
-	case "truecolor":
-		opts.trueColor = true
-	case "256":
-	default:
-		return opts, fmt.Errorf(text.badColor, opts.color)
-	}
+	value := getenv("COLORTERM")
+	opts.trueColor = value == "truecolor" || value == "24bit" || strings.HasSuffix(getenv("TERM"), "-direct")
 	return opts, nil
 }
 
@@ -143,8 +129,7 @@ func loop(
 	resumed <-chan os.Signal,
 	newerFound <-chan string,
 ) (err error) {
-	frame := time.Second / time.Duration(opts.fps)
-	ticker := time.NewTicker(frame)
+	ticker := time.NewTicker(time.Second / fps)
 	defer ticker.Stop()
 
 	// All terminal output goes through one goroutine, at most one write at a time.

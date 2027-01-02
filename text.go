@@ -25,8 +25,6 @@ type messages struct {
 
 	notTerminal string
 	extraArg    string
-	badFPS      string
-	badColor    string
 	badLang     string
 }
 
@@ -131,8 +129,6 @@ Usage:
   hitoiki [options]
 
 Options:
-  -fps 1..60    frames per second (default 24)
-  -color MODE   auto / truecolor / 256 (default auto)
   -lang MODE    language: auto / en / ja (default auto, from your locale)
   -update       install the latest release, if there is a newer one, and exit
   -v            print the version and exit
@@ -164,8 +160,6 @@ Keys:
 
 	notTerminal: "run this directly in a terminal (pipes and redirects are not supported)",
 	extraArg:    "unexpected argument: %s",
-	badFPS:      "-fps must be from 1 to 60: %d",
-	badColor:    "-color must be auto, truecolor or 256: %s",
 	badLang:     "-lang must be auto, en or ja: %s",
 }
 
@@ -176,8 +170,6 @@ var japanese = messages{
   hitoiki [オプション]
 
 オプション:
-  -fps 1..60    1 秒あたりのコマ数（既定 24）
-  -color MODE   auto / truecolor / 256（既定 auto）
   -lang MODE    表示の言語。auto / en / ja（既定 auto。OS の言語設定に合わせる）
   -update       新しい版が出ていれば入れ替えて、終了する
   -v            バージョンを表示して、終了する
@@ -210,7 +202,5 @@ var japanese = messages{
 
 	notTerminal: "ターミナルで直接実行してください（パイプやリダイレクトには対応していません）",
 	extraArg:    "余分な引数です: %s",
-	badFPS:      "-fps は 1 から 60 までです: %d",
-	badColor:    "-color は auto / truecolor / 256 のどれかです: %s",
 	badLang:     "-lang は auto / en / ja のどれかです: %s",
 }

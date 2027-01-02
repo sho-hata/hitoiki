@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"path/filepath"
-	"strconv"
 
 	"github.com/sho-hata/osc7577"
 )
@@ -72,12 +71,6 @@ func (r *resumer) appendClear(dst []byte) []byte {
 // Dir is left empty because hitoiki does not depend on the working directory.
 func resumeCommand(program string, opts options) osc7577.Command {
 	argv := []string{program}
-	if opts.fps != 0 && opts.fps != defaultFPS {
-		argv = append(argv, "-fps", strconv.Itoa(opts.fps))
-	}
-	if opts.color != "" && opts.color != "auto" {
-		argv = append(argv, "-color", opts.color)
-	}
 	if opts.lang != "" && opts.lang != "auto" {
 		argv = append(argv, "-lang", opts.lang)
 	}

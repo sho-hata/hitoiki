@@ -49,7 +49,7 @@ func TestLoopKeepsHandlingKeysWhileOutputStalls(t *testing.T) {
 	resume := newResumer(token, "hitoiki", nil)
 	keys := make(chan key)
 	resumed := make(chan os.Signal)
-	opts := options{fps: 60, color: "auto", lang: "en", text: &english}
+	opts := options{lang: "en", text: &english}
 	done := make(chan error, 1)
 	go func() {
 		done <- loop(opts, 1, out, func() (int, int, error) { return 80, 24, nil },
@@ -126,7 +126,7 @@ func TestReportsStayFreshWhileOutputStalls(t *testing.T) {
 		})
 		keys := make(chan key)
 		resumed := make(chan os.Signal)
-		opts := options{fps: 1, color: "auto", lang: "en", text: &english}
+		opts := options{lang: "en", text: &english}
 		done := make(chan error, 1)
 		go func() {
 			done <- loop(opts, 1, out, func() (int, int, error) { return 80, 24, nil },
@@ -164,7 +164,7 @@ func TestLoopReturnsWriteErrorAfterQuit(t *testing.T) {
 		return 0, failed
 	})
 	keys := make(chan key)
-	opts := options{fps: 60, color: "auto", lang: "en", text: &english}
+	opts := options{lang: "en", text: &english}
 	done := make(chan error, 1)
 	go func() {
 		done <- loop(opts, 1, out, func() (int, int, error) { return 80, 24, nil },
@@ -184,7 +184,6 @@ func TestLoopReturnsWriteErrorAfterQuit(t *testing.T) {
 func TestScreenCatchesUpAfterOutputStalls(t *testing.T) {
 	const (
 		cols, rows = 80, 24
-		fps        = 20
 		tick       = time.Second / fps
 		seed       = 7
 	)
@@ -203,7 +202,7 @@ func TestScreenCatchesUpAfterOutputStalls(t *testing.T) {
 			return terminal.Write(p)
 		})
 		keys := make(chan key)
-		opts := options{fps: fps, trueColor: true, text: &english}
+		opts := options{trueColor: true, text: &english}
 		done := make(chan error, 1)
 		go func() {
 			done <- loop(opts, seed, out, func() (int, int, error) { return cols, rows, nil },

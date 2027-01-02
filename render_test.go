@@ -213,7 +213,7 @@ func TestLanguage(t *testing.T) {
 // Ensure no flag or message is added to only one language.
 func TestMessagesAreComplete(t *testing.T) {
 	for name, m := range map[string]*messages{"english": &english, "japanese": &japanese} {
-		for _, flag := range []string{"-fps", "-color", "-lang", "-update", "-v"} {
+		for _, flag := range []string{"-lang", "-update", "-v"} {
 			if !strings.Contains(m.usage, "\n  "+flag+" ") {
 				t.Errorf("%s usage is missing %s", name, flag)
 			}
@@ -320,9 +320,8 @@ func TestParseOptions(t *testing.T) {
 			return ""
 		}
 	}
-	opts, err := parseOptions([]string{"-fps", "12", "-color", "truecolor", "-lang", "ja"}, env(""))
-	if err != nil || opts.fps != 12 || !opts.trueColor || opts.lang != "ja" {
-		t.Errorf("opts = %+v, err = %v", opts, err)
+	if opts, err := parseOptions([]string{"-lang", "ja"}, env("")); err != nil || opts.lang != "ja" {
+		t.Errorf("-lang ja: opts = %+v, err = %v", opts, err)
 	}
 	if opts, err := parseOptions(nil, env("truecolor")); err != nil || !opts.trueColor {
 		t.Errorf("COLORTERM=truecolor: opts = %+v, err = %v", opts, err)
@@ -334,7 +333,9 @@ func TestParseOptions(t *testing.T) {
 		t.Errorf("-v: opts = %+v, err = %v", opts, err)
 	}
 	for _, args := range [][]string{
-		{"-fps", "0"}, {"-fps", "61"}, {"-color", "x"}, {"rain"}, {"-x"},
+		{"rain"}, {"-x"},
+		// Color depth is detected, and the frame rate is fixed.
+		{"-color", "256"}, {"-fps", "12"},
 		// Keys change these while running, and the seed is always random.
 		{"-bg", "sea"}, {"-snow"}, {"-thunder"}, {"-level", "0"}, {"-stars"}, {"-wind", "1"}, {"-seed", "9"},
 	} {
